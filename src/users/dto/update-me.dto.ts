@@ -1,0 +1,46 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsOptional, IsString, Length, Matches } from 'class-validator';
+import {
+  NAME_REGEX,
+  PHONE_REGEX,
+  trimString,
+} from './user-validation.constants';
+
+export class UpdateMeDto {
+  @ApiPropertyOptional({ example: 'Maria', minLength: 1, maxLength: 60 })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @Length(1, 60)
+  @Matches(NAME_REGEX, {
+    message:
+      'firstName may only contain letters, spaces, hyphens, periods, and ñ',
+  })
+  firstName?: string;
+
+  @ApiPropertyOptional({ example: 'Santos', minLength: 1, maxLength: 60 })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @Length(1, 60)
+  @Matches(NAME_REGEX, {
+    message:
+      'lastName may only contain letters, spaces, hyphens, periods, and ñ',
+  })
+  lastName?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '09171234567',
+    description: 'Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX) or null to clear',
+  })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @Matches(PHONE_REGEX, {
+    message: 'phone must match 09XXXXXXXXX or +639XXXXXXXXX',
+  })
+  phone?: string | null;
+}

@@ -6,6 +6,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
+import { RolesModule } from './roles/roles.module';
+import { UsersModule } from './users/users.module';
 import {
   createValidationPipe,
   GlobalExceptionFilter,
@@ -41,6 +43,8 @@ import { validateEnv } from './config/env.validation';
       },
     ]),
     AuthModule,
+    RolesModule,
+    UsersModule,
   ],
   controllers: [AppController],
   providers: [
