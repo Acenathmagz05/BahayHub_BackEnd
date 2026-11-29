@@ -7,6 +7,7 @@ import { AmenitiesModule } from './amenities/amenities.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AppointmentStatusesModule } from './appointment-statuses/appointment-statuses.module';
+import { AppointmentsModule } from './appointments/appointments.module';
 import { AuthModule } from './auth/auth.module';
 import { MetaModule } from './meta/meta.module';
 import { PropertiesModule } from './properties/properties.module';
@@ -55,6 +56,7 @@ import { validateEnv } from './config/env.validation';
     PropertyTypesModule,
     AmenitiesModule,
     AppointmentStatusesModule,
+    AppointmentsModule,
     MetaModule,
     StorageModule,
     PropertiesModule,
