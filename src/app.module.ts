@@ -3,9 +3,13 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AmenitiesModule } from './amenities/amenities.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AppointmentStatusesModule } from './appointment-statuses/appointment-statuses.module';
 import { AuthModule } from './auth/auth.module';
+import { MetaModule } from './meta/meta.module';
+import { PropertyTypesModule } from './property-types/property-types.module';
 import { RolesModule } from './roles/roles.module';
 import { UsersModule } from './users/users.module';
 import {
@@ -45,6 +49,10 @@ import { validateEnv } from './config/env.validation';
     AuthModule,
     RolesModule,
     UsersModule,
+    PropertyTypesModule,
+    AmenitiesModule,
+    AppointmentStatusesModule,
+    MetaModule,
   ],
   controllers: [AppController],
   providers: [

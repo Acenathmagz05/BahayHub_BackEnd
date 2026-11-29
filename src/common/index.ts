@@ -12,3 +12,4 @@ export * from './interceptors/response.interceptor';
 export * from './interfaces/request-user.interface';
 export * from './pipes/validation.pipe';
 export * from './transformers/bigint.transformer';
+export * from './utils/postgres-error.util';
