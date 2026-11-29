@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Amenity } from '../amenities/entities/amenity.entity';
+import { Favorite } from '../favorites/entities/favorite.entity';
 import { PropertyType } from '../property-types/entities/property-type.entity';
 import { User } from '../users/entities/user.entity';
 import { Address } from './entities/address.entity';
@@ -10,7 +11,14 @@ import { PropertiesService } from './properties.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Property, Address, PropertyType, Amenity, User]),
+    TypeOrmModule.forFeature([
+      Property,
+      Address,
+      PropertyType,
+      Amenity,
+      User,
+      Favorite,
+    ]),
   ],
   controllers: [PropertiesController],
   providers: [PropertiesService],
