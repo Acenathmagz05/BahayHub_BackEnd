@@ -1,6 +1,6 @@
 ---
 name: bahayhub-backend
-description: Project rules, schema, API contract, and conventions for the BahayHub backend (NestJS + TypeORM + PostgreSQL real estate listing platform for Butuan City, ITE 18 midterm/final project, Rev 2). Use this skill whenever the user mentions BahayHub, the Butuan real estate API, ITE 18 backend work, or asks to write, review, or debug any NestJS module, TypeORM entity, migration, seed, DTO, guard, Swagger doc, Postman test, or documentation for properties, listings, inquiries, appointments, favorites, reservations, refresh tokens, or roles in this project. Also use it when updating the backend documentation, ERD/DBML, data dictionary, or frontend-backend API contract, even if the user does not say "BahayHub" explicitly.
+description: Project rules, schema, API contract, and conventions for the BahayHub backend (NestJS + TypeORM + PostgreSQL real estate listing platform for Butuan City, ITE 18 midterm/final project, Rev 3). Use this skill whenever the user mentions BahayHub, the Butuan real estate API, ITE 18 backend work, or asks to write, review, or debug any NestJS module, TypeORM entity, migration, seed, DTO, guard, Swagger doc, Postman test, or documentation for properties, listings, inquiries, appointments, favorites, reservations, refresh tokens, or roles in this project. Also use it when updating the backend documentation, ERD/DBML, data dictionary, or frontend-backend API contract, even if the user does not say "BahayHub" explicitly.
 ---
 
 # BahayHub Backend
@@ -67,7 +67,7 @@ Request pipeline: middleware (Helmet, CORS allow-list, throttler, cookie-parser,
 ```
 bahayhub-api/
 ├── src/
-│   ├── main.ts                   # Helmet, CORS, ValidationPipe, Swagger
+│   ├── main.ts                   # Helmet, CORS, ValidationPipe, Swagger, trust proxy
 │   ├── app.module.ts
 │   ├── config/                   # env loading + Joi validation
 │   ├── common/                   # @Roles @Public @CurrentUser, guards, filters, interceptors, pipes, shared DTOs
@@ -116,12 +116,12 @@ Migration order: `roles → users → refresh_tokens → property_types → addr
 
 ### Tables (key columns)
 
-- **roles**: id, name (UQ: admin/agent/client), description
+- **roles**: id, name(50, UQ: admin/agent/client), description
 - **users**: id, role_id→roles, first_name(60), last_name(60), email(150, UQ, lowercase), password_hash(255), phone(20, optional), status, created_at/updated_at, deleted_at
 - **refresh_tokens**: id, user_id→users (CASCADE), jti uuid (UQ), expires_at, revoked_at, replaced_by_jti, created_at
 - **property_types**: id, name(50, UQ)
 - **addresses**: id, street(255), barangay(100; nullable in DB, required by API), city (default Butuan City), province (default Agusan del Norte), postal_code (default 8600), country (default Philippines)
-- **properties**: id, agent_id→users, type_id→property_types, address_id→addresses (UQ, 1:1), title(150), description text, price (>0), **reservation_fee** (informational only, no online payment; NULL or >0 and ≤ price), listing_type, status (default available), bedrooms/bathrooms (0–50), floor_area_sqm, lot_area_sqm (>0), timestamps, deleted_at
+- **properties**: id, agent_id→users, type_id→property_types, address_id→addresses (UQ, 1:1), title(150), description text, price (>0), **reservation_fee** (informational only, no online payment; NULL or >0 and ≤ price), listing_type, status (default available), **is_new_development** (boolean, NOT NULL, default false), bedrooms/bathrooms (0–50), floor_area_sqm, lot_area_sqm (>0), timestamps, deleted_at
 - **property_images**: id, property_id→properties (CASCADE), image_url(500), caption(150), is_primary, sort_order
 - **amenities**: id, name(50, UQ), icon(50) · **property_amenities**: (property_id, amenity_id) composite PK, both CASCADE
 - **favorites**: (user_id, property_id) composite PK, CASCADE, created_at
@@ -157,7 +157,7 @@ Base path `/api`. Swagger at `/api/docs`. 55 endpoint-method combinations (Rev 2
 - Error: `{ "success": false, "error": { "statusCode", "code", "message", "details": [{field, message}], "path", "timestamp" } }`
 - `error.details[].field` matches form input names (e.g. `address.city`).
 - Pagination: `?page=1&limit=12`, limit ≤ 50. `meta: { page, limit, total, totalPages }`.
-- Listing search `GET /properties`: `q, listingType, typeId, barangay, minPrice, maxPrice, bedrooms (min), bathrooms (min), amenityIds (comma list), status (default available), sort (newest|price_asc|price_desc)`.
+- Listing search `GET /properties`: `q, listingType, typeId, barangay, minPrice, maxPrice, bedrooms (min), bathrooms (min), amenityIds (comma list), isNewDevelopment (boolean), status (default available), sort (newest|price_asc|price_desc)`.
 - Status values are **strings** in requests/responses (`"pending"`), even for appointments stored by `status_id`. Unknown names → 400.
 - Privacy: `GET /properties` and `/properties/:id` use `OptionalJwtAuthGuard`. With a valid token: `isFavorite` and agent phone. Without: `isFavorite: false`, no phone, agent name only.
 - Declare static routes before param routes: `/properties/mine` before `/properties/:id`, `/users/me` before `/users/:id`.
@@ -170,11 +170,12 @@ Base path `/api`. Swagger at `/api/docs`. 55 endpoint-method combinations (Rev 2
 | Auth         | POST `/auth/register` (always role client)                                                                                                                           | Public                                            |
 |              | POST `/auth/login`                                                                                                                                                   | Public                                            |
 |              | POST `/auth/refresh`                                                                                                                                                 | Public (valid refresh cookie)                     |
-|              | POST `/auth/logout`, GET `/auth/me`                                                                                                                                  | Logged in                                         |
+|              | POST `/auth/logout` (revokes refresh cookie if valid, always clears cookie, returns `{ loggedOut: true }`)                                                           | Public                                            |
+|              | GET `/auth/me`                                                                                                                                                       | Logged in                                         |
 | Users        | GET `/users` (filter role, status, search), POST `/users` (create agent/admin), GET `/users/:id`, PATCH `/users/:id`, DELETE `/users/:id` (soft; not the last admin) | Admin                                             |
 |              | GET `/users/me`, PATCH `/users/me`, PATCH `/users/me/password`                                                                                                       | Logged in                                         |
 | Roles        | GET `/roles`                                                                                                                                                         | Admin                                             |
-| Properties   | GET `/properties`, GET `/properties/:id` (include `reservationFee`, `canPayOnline`)                                                                                  | Public (optional JWT)                             |
+| Properties   | GET `/properties`, GET `/properties/:id` (include `reservationFee`, `isNewDevelopment`; `canPayOnline` removed)                                                      | Public (optional JWT)                             |
 |              | GET `/properties/mine`                                                                                                                                               | Agent                                             |
 |              | POST `/properties` (agent: own; admin: must pass `agentId`)                                                                                                          | Agent, Admin                                      |
 |              | PATCH `/properties/:id`, PATCH `/:id/status`, PUT `/:id/amenities`, DELETE `/:id` (soft)                                                                             | Agent (owner), Admin                              |
@@ -208,17 +209,19 @@ Base path `/api`. Swagger at `/api/docs`. 55 endpoint-method combinations (Rev 2
 | 429       | TOO_MANY_REQUESTS                                                                                                   |
 | 500       | INTERNAL_ERROR (log with request id; never leak stack traces)                                                       |
 
-Also 200, 201, 204 (deletes). Login errors use one generic message so the API never reveals whether an email exists.
+Also 200, 201, 204 (deletes). Login errors use one generic message and run a dummy cost-12 bcrypt compare on missing/inactive/deleted users so the API never reveals whether an email exists.
 
 ## Authentication and authorization
 
-- **Access token**: 15 min, claims `sub` and `role`, sent as `Authorization: Bearer`, kept in frontend memory.
-- **Refresh token**: 7 days, separate signing secret, httpOnly + Secure + SameSite cookie scoped to `/api/auth`. Store only a row in `refresh_tokens` keyed by random `jti` (the token is never stored; nothing needs hashing).
-- **Rotation on `/auth/refresh`**: verify signature/expiry → look up `jti` (missing or revoked → 401 `TOKEN_REVOKED`) → set `revoked_at` on old row → insert new row (`replaced_by_jti` chains) → set new cookie. Reuse of an already-rotated token is treated as theft: revoke all the user's active tokens. Logout revokes the row. Run rotation in a transaction.
+- **Access token**: 15 min, `HS256` pinned, claims `sub` and `role`, sent as `Authorization: Bearer`, kept in frontend memory.
+- **Refresh token**: 7 days, `HS256` pinned, separate signing secret (must differ from `JWT_ACCESS_SECRET`), httpOnly + SameSite cookie (`secure: true` when `NODE_ENV=production` or `COOKIE_SAME_SITE=none`) scoped to `/api/auth`. Store only a row in `refresh_tokens` keyed by random `jti` (the token is never stored; nothing needs hashing).
+- **Rotation on `/auth/refresh`**: verify signature/expiry → look up `jti` (missing → 401 `TOKEN_REVOKED`) → if already revoked: treat as theft (revoke all active tokens for that user) **only** when `replaced_by_jti IS NOT NULL` and `revoked_at` is older than 10 seconds (`REUSE_GRACE_WINDOW_MS`); within 10s or logged-out (`replaced_by_jti IS NULL`) return plain 401 `TOKEN_REVOKED` → otherwise set `revoked_at` on old row, insert new row (`replaced_by_jti` chains), set new cookie. Run rotation in a transaction.
+- **Logout (`@Public()`)**: reads refresh cookie, verifies token (only verification is in `try/catch`; DB errors propagate), revokes matching row if valid, always clears the cookie, returns `200 { loggedOut: true }`.
+- **Expired token cleanup**: on login, delete that user's expired `refresh_tokens` rows (`expires_at < now()`).
 - Suspended or deleted users are rejected at login **and** on refresh.
 - Global `JwtAuthGuard` (deny by default), `@Public()` opt-out, `OptionalJwtAuthGuard` on the two public listing routes, `RolesGuard` reads `@Roles(...)`.
-- Self-registration always creates `client`. Agents/admins are created by an admin (this is the agent-approval step).
-- Frontend handling: on 401 `TOKEN_EXPIRED` call `/auth/refresh` once and retry; on `TOKEN_REVOKED` clear state and go to `/login`. Cookies need `credentials: "include"` and CORS allow-lists only the frontend origin. Cross-site needs `SameSite=None; Secure`; same parent domain allows `Lax`.
+- Self-registration always creates `client` (user + initial refresh token in one transaction; Postgres `23505` → `409 CONFLICT`). Agents/admins are created by an admin (this is the agent-approval step).
+- Frontend handling: on 401 `TOKEN_EXPIRED` call `/auth/refresh` once and retry; on `TOKEN_REVOKED` clear state and go to `/login`. Cookies need `credentials: "include"` and CORS allow-lists only the frontend origin. Cross-site needs `COOKIE_SAME_SITE=none` (production only); same parent domain allows `lax`.
 
 Permission matrix summary: guests browse and read catalogs; clients own favorites, inquiries, appointments, reservations; agents manage **own** listings/photos/amenities/fee, own inquiries, appointments, and reservations; admins can do anything above plus users, catalogs, stats.
 
@@ -261,6 +264,7 @@ Frontend contract changes from Rev 2: the "Pay reservation fee" button becomes "
 | title / description              | title 5–150; description ≤5000                                                                                            |
 | price                            | >0, ≤2 decimals, max 999,999,999,999.99                                                                                   |
 | reservationFee                   | optional, >0, ≤2 decimals, ≤ price; `null` means no fee stated (informational only)                                       |
+| isNewDevelopment                 | optional boolean, default `false`                                                                                         |
 | bedrooms, bathrooms              | integers 0–50                                                                                                             |
 | floorAreaSqm, lotAreaSqm         | optional, >0                                                                                                              |
 | address.city / province          | must be exactly "Butuan City" / "Agusan del Norte"                                                                        |
@@ -278,9 +282,9 @@ Frontend contract changes from Rev 2: the "Pay reservation fee" button becomes "
 - Parameterized queries only (TypeORM). No string-built SQL.
 - Strip HTML tags from free-text fields (inquiry message, description).
 - Mass assignment blocked by whitelist: clients cannot send `role`, `status`, `amount`, `agentId` (unless admin).
-- Rate limits: 100 req/min/IP global; login 5/min per IP+email.
+- Rate limits: 100 req/min/IP global; login 5/min per IP+email; register 5/min per IP.
 - Uploads: JPG/PNG/WebP only (check MIME **and** file signature), ≤5 MB, ≤15 photos per listing, stored in Cloudinary under generated names.
-- Env vars (validated with Joi at startup, `.env` git-ignored, `.env.example` names only): `DATABASE_URL, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, CORS_ORIGIN, CLOUDINARY_*, NODE_ENV` (plus `PORT` if used). Secrets ≥256 bits, one per token type. No payment keys exist.
+- Env vars (validated with Joi at startup, `.env` git-ignored, `.env.example` names only): `DATABASE_URL`, `DATABASE_URL_TEST` (e2e tests only; DB name must end in `_test`), `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` (must differ from access secret), `CORS_ORIGIN`, `CLOUDINARY_*`, `NODE_ENV`, `PORT`, `COOKIE_SAME_SITE` (`lax|strict|none`, default `lax`; `none` forbidden outside `production`), `TRUST_PROXY_HOPS` (integer ≥ 0, default `0`; set `1` on Render; call `app.set('trust proxy', n)` only when `n > 0`). Secrets ≥256 bits, one per token type. No payment keys exist.
 - HTTPS only, HSTS via Helmet, TLS to the database. CORS allow-list with credentials.
 - Logging: method, path, status, user id, duration, plus reservation id and old/new status for each reservation transition. Never passwords, tokens, keys, or message bodies.
 
@@ -296,18 +300,18 @@ Frontend contract changes from Rev 2: the "Pay reservation fee" button becomes "
 
 ## Testing expectations
 
-- Jest unit tests for services with mocked repositories; Supertest e2e against a test database; Postman collection (runnable with Newman) for CRUD, auth, errors, and the reservation flow.
+- Jest unit tests for services with mocked repositories; Supertest e2e against a test database (`DATABASE_URL_TEST`, name ending in `_test`); Postman collection (runnable with Newman) for CRUD, auth, errors, and the reservation flow.
 - Target: ≥70% statement coverage on services (including reservations) and a passing Postman collection before the Final demo.
 - Minimum cases to cover when touching a module:
-  - **Auth**: wrong password, expired/tampered token, rotation, reuse of rotated token (401 `TOKEN_REVOKED`), suspended user rejected.
+  - **Auth**: wrong password, timing parity on missing/deleted/suspended user, expired/tampered token, rotation, reuse of rotated token (theft >10s revokes all sessions vs ≤10s grace window / logged-out returns plain 401 `TOKEN_REVOKED`), public logout clears cookie, suspended user rejected.
   - **Authorization**: client cannot create listing (403); agent cannot edit another agent's listing (403); guest sees no phone/`isFavorite`; only admin lists users.
   - **Appointments**: each allowed transition succeeds and every other 409s; cancelled slot can be rebooked, pending/confirmed cannot (409); non-30-minute times 400.
   - **Reservations**: create on a non-available property 409; duplicate active reservation 409; two clients may both be pending; confirm sets the property `reserved`; confirming when another is confirmed or the property is manually reserved 409; client cancels own pending, cannot cancel another client's (403); cancelling a confirmed reservation returns the property to `available`; complete sets `sold` (sale) or `rented` (rent) and auto-cancels other pending ones; property status PATCH while a confirmed reservation exists 409; agent cannot touch reservations on another agent's listing (403); client sees only their own; two concurrent confirms leave exactly one confirmed (partial unique index).
-  - **DB constraints**: amount ≤ 0, paid without `paid_at`, duplicate `provider_ref` all rejected.
+  - **DB constraints**: `price <= 0`, `reservation_fee > price`, `confirmed` reservation without `confirmed_at`, duplicate confirmed reservation for the same property, and duplicate active appointment slot all rejected.
 
 ## Seed data (fake only)
 
-1 admin, 3 agents, 5 clients, ~20 Butuan listings with 3–5 photos (about half with `reservation_fee`, e.g. 5,000 sale / 2,000 rent), ~10 appointments across all four statuses (including one cancelled slot later rebooked), 5–6 `reservations` across all four statuses (at most one confirmed per property, matching the property's `reserved` status). Types: House and Lot, Condominium, Townhouse, Apartment, Vacant Lot, Commercial. Amenities: Parking, Wi-Fi Ready, Swimming Pool, 24/7 Security, Garden, Fully Furnished, Pet Friendly, Near School. Barangay list: use **all** official Butuan City barangays (examples: Libertad, Ampayon, Doongan, Baan Km. 3, Bancasi, Ambago, Langihan, Masao, Pianing, Agusan Pequeño).
+1 admin, 3 agents, 5 clients, ~20 Butuan listings with 3–5 photos (about half with `reservation_fee`, e.g. 5,000 sale / 2,000 rent; a few with `is_new_development = true`), ~10 appointments across all four statuses (including one cancelled slot later rebooked), 5–6 `reservations` across all four statuses (at most one confirmed per property, matching the property's `reserved` status). Types: House and Lot, Condominium, Townhouse, Apartment, Vacant Lot, Commercial. Amenities: Parking, Wi-Fi Ready, Swimming Pool, 24/7 Security, Garden, Fully Furnished, Pet Friendly, Near School. Barangay list: use **all** official Butuan City barangays (examples: Libertad, Ampayon, Doongan, Baan Km. 3, Bancasi, Ambago, Langihan, Masao, Pianing, Agusan Pequeño).
 
 ## Working mode
 
