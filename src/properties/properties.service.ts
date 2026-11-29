@@ -15,6 +15,7 @@ import {
   Role,
   UserStatus,
 } from '../common';
+import { Favorite } from '../favorites/entities/favorite.entity';
 import { PropertyType } from '../property-types/entities/property-type.entity';
 import { User } from '../users/entities/user.entity';
 import { CreatePropertyDto } from './dto/create-property.dto';
@@ -57,6 +58,8 @@ export class PropertiesService {
     private readonly amenitiesRepository: Repository<Amenity>,
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
+    @InjectRepository(Favorite)
+    private readonly favoritesRepository: Repository<Favorite>,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -682,15 +685,18 @@ export class PropertiesService {
       return new Set<number>();
     }
 
-    const rows = (await this.propertiesRepository.query(
-      'SELECT "property_id" FROM "favorites" WHERE "user_id" = $1 AND "property_id" = ANY($2::bigint[])',
-      [userId, propertyIds],
-    )) as Array<{ property_id: string | number }>;
+    const favorites = await this.favoritesRepository.find({
+      select: { propertyId: true },
+      where: {
+        userId,
+        propertyId: In(propertyIds),
+      },
+    });
 
-    return new Set<number>(rows.map((row) => Number(row.property_id)));
+    return new Set<number>(favorites.map((favorite) => favorite.propertyId));
   }
 
-  private toResponseDto(
+  toResponseDto(
     property: Property,
     isFavorite: boolean,
     includeAgentPhone: boolean,

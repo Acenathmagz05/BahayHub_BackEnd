@@ -9,6 +9,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Amenity } from '../amenities/entities/amenity.entity';
 import { ErrorCode, Role, UserStatus } from '../common';
+import { Favorite } from '../favorites/entities/favorite.entity';
 import { PropertyType } from '../property-types/entities/property-type.entity';
 import { User } from '../users/entities/user.entity';
 import { CreatePropertyDto } from './dto/create-property.dto';
@@ -90,6 +91,7 @@ describe('PropertiesService', () => {
   let propertyTypeFindOneByMock: jest.Mock;
   let amenityFindByMock: jest.Mock;
   let userFindOneMock: jest.Mock;
+  let favoriteFindMock: jest.Mock;
   let transactionMock: jest.Mock;
 
   beforeEach(async () => {
@@ -102,6 +104,7 @@ describe('PropertiesService', () => {
     propertyTypeFindOneByMock = jest.fn();
     amenityFindByMock = jest.fn();
     userFindOneMock = jest.fn();
+    favoriteFindMock = jest.fn().mockResolvedValue([]);
     transactionMock = jest.fn();
 
     const module: TestingModule = await Test.createTestingModule({
@@ -137,6 +140,12 @@ describe('PropertiesService', () => {
           },
         },
         {
+          provide: getRepositoryToken(Favorite),
+          useValue: {
+            find: favoriteFindMock,
+          },
+        },
+        {
           provide: DataSource,
           useValue: {
             transaction: transactionMock,
@@ -169,13 +178,13 @@ describe('PropertiesService', () => {
       });
       expect('phone' in result.data[0].agent).toBe(false);
       expect('canPayOnline' in result.data[0]).toBe(false);
-      expect(queryMock).not.toHaveBeenCalled();
+      expect(favoriteFindMock).not.toHaveBeenCalled();
     });
 
     it('should include agent phone and isFavorite for authenticated users', async () => {
       const qb = createQueryBuilderMock([makeProperty({ id: 7 })], 1);
       createQueryBuilderMockFn.mockReturnValue(qb);
-      queryMock.mockResolvedValue([{ property_id: '7' }]);
+      favoriteFindMock.mockResolvedValue([{ propertyId: 7 }]);
 
       const result = await service.findAll(
         {
@@ -239,7 +248,7 @@ describe('PropertiesService', () => {
 
     it('should return detail with privacy applied for authenticated user', async () => {
       findOneMock.mockResolvedValue(makeProperty({ id: 5 }));
-      queryMock.mockResolvedValue([{ property_id: 5 }]);
+      favoriteFindMock.mockResolvedValue([{ propertyId: 5 }]);
 
       const result = await service.findOne(5, { id: 50, role: Role.CLIENT });
 
