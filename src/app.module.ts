@@ -10,8 +10,10 @@ import { AppointmentStatusesModule } from './appointment-statuses/appointment-st
 import { AuthModule } from './auth/auth.module';
 import { MetaModule } from './meta/meta.module';
 import { PropertiesModule } from './properties/properties.module';
+import { PropertyImagesModule } from './property-images/property-images.module';
 import { PropertyTypesModule } from './property-types/property-types.module';
 import { RolesModule } from './roles/roles.module';
+import { StorageModule } from './storage/storage.module';
 import { UsersModule } from './users/users.module';
 import {
   createValidationPipe,
@@ -54,7 +56,9 @@ import { validateEnv } from './config/env.validation';
     AmenitiesModule,
     AppointmentStatusesModule,
     MetaModule,
+    StorageModule,
     PropertiesModule,
+    PropertyImagesModule,
   ],
   controllers: [AppController],
   providers: [

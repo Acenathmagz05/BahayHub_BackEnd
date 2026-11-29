@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AmenityResponseDto } from '../../amenities/dto/amenity-response.dto';
+import { PropertyImageResponseDto } from '../../property-images/dto/property-image-response.dto';
 import { PropertyTypeResponseDto } from '../../property-types/dto/property-type-response.dto';
 import { ListingType, PropertyStatus } from '../enums/property.enum';
 
@@ -107,6 +108,9 @@ export class PropertyResponseDto {
 
   @ApiProperty({ type: [AmenityResponseDto] })
   amenities!: AmenityResponseDto[];
+
+  @ApiProperty({ type: [PropertyImageResponseDto] })
+  images!: PropertyImageResponseDto[];
 
   @ApiProperty({ example: '2026-11-29T08:00:00.000Z' })
   createdAt!: Date;

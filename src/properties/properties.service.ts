@@ -93,6 +93,7 @@ export class PropertiesService {
       .leftJoinAndSelect('property.type', 'type')
       .leftJoinAndSelect('property.agent', 'agent')
       .leftJoinAndSelect('property.amenities', 'amenities')
+      .leftJoinAndSelect('property.images', 'images')
       .andWhere('property.status = :status', { status });
 
     if (query.q !== undefined && query.q.length > 0) {
@@ -202,6 +203,7 @@ export class PropertiesService {
       .leftJoinAndSelect('property.type', 'type')
       .leftJoinAndSelect('property.agent', 'agent')
       .leftJoinAndSelect('property.amenities', 'amenities')
+      .leftJoinAndSelect('property.images', 'images')
       .where('property.agentId = :agentId', { agentId: currentUser.id })
       .orderBy('property.createdAt', 'DESC')
       .addOrderBy('property.id', 'DESC')
@@ -578,6 +580,7 @@ export class PropertiesService {
         type: true,
         agent: true,
         amenities: true,
+        images: true,
       },
     });
 
@@ -738,6 +741,24 @@ export class PropertiesService {
         name: amenity.name,
         icon: amenity.icon,
       })),
+      images: [...(property.images ?? [])]
+        .sort((a, b) => {
+          if (a.isPrimary !== b.isPrimary) {
+            return a.isPrimary ? -1 : 1;
+          }
+          if (a.sortOrder !== b.sortOrder) {
+            return a.sortOrder - b.sortOrder;
+          }
+          return a.id - b.id;
+        })
+        .map((image) => ({
+          id: image.id,
+          propertyId: image.propertyId,
+          imageUrl: image.imageUrl,
+          caption: image.caption,
+          isPrimary: image.isPrimary,
+          sortOrder: image.sortOrder,
+        })),
       createdAt: property.createdAt,
       updatedAt: property.updatedAt,
     };

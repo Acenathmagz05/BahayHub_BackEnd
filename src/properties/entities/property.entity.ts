@@ -8,12 +8,14 @@ import {
   JoinTable,
   ManyToMany,
   ManyToOne,
+  OneToMany,
   OneToOne,
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { Amenity } from '../../amenities/entities/amenity.entity';
 import { bigintTransformer } from '../../common';
+import { PropertyImage } from '../../property-images/entities/property-image.entity';
 import { PropertyType } from '../../property-types/entities/property-type.entity';
 import { User } from '../../users/entities/user.entity';
 import { ListingType, PropertyStatus } from '../enums/property.enum';
@@ -138,6 +140,9 @@ export class Property {
     inverseJoinColumn: { name: 'amenity_id', referencedColumnName: 'id' },
   })
   amenities!: Amenity[];
+
+  @OneToMany(() => PropertyImage, (image) => image.property)
+  images!: PropertyImage[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
