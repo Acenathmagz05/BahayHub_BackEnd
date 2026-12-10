@@ -20,7 +20,7 @@ export class ChangePasswordDto {
   @MaxLength(72)
   @Matches(PASSWORD_REGEX, {
     message:
-      'newPassword must contain at least one uppercase letter, one lowercase letter, and one digit',
+      'newPassword must contain at least one letter and one number',
   })
   newPassword!: string;
 }

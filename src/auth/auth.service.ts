@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   UnauthorizedException,
@@ -16,16 +17,30 @@ import {
   QueryFailedError,
   Repository,
 } from 'typeorm';
+import { ActivityService } from '../activity/activity.service';
 import { ErrorCode, Role as RoleName, UserStatus } from '../common';
+import { NotificationsService } from '../notifications/notifications.service';
+import { AgentApplicationDto } from '../verification/dto/agent-application.dto';
+import { BuyerIdDto } from '../verification/dto/buyer-id.dto';
+import {
+  StoredDocument,
+  UploadedFileMap,
+  VerificationService,
+} from '../verification/verification.service';
 import { Role } from '../roles/entities/role.entity';
 import { User } from '../users/entities/user.entity';
-import { AuthResponseDto, AuthUserDto } from './dto/auth-response.dto';
+import {
+  AuthResponseDto,
+  AuthUserDto,
+  RegisterResponseDto,
+} from './dto/auth-response.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RefreshToken } from './entities/refresh-token.entity';
 
 const BCRYPT_COST = 12;
 const ACCESS_TOKEN_EXPIRES_IN = '15m';
+const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 const REFRESH_TOKEN_EXPIRES_IN = '7d';
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const JWT_ALGORITHM = 'HS256' as const;
@@ -42,6 +57,34 @@ export interface AuthSessionResult extends AuthResponseDto {
   refreshToken: string;
 }
 
+/** Pending agents may sign in to see their review status (limited session). */
+function canSignIn(user: User): boolean {
+  if (user.deletedAt !== null) {
+    return false;
+  }
+  if (user.status === UserStatus.ACTIVE) {
+    return true;
+  }
+  return (
+    user.status === UserStatus.PENDING && user.role?.name === RoleName.AGENT
+  );
+}
+
+/** "Maria Clara Santos" -> first "Maria Clara", last "Santos". */
+export function splitFullName(fullName: string): {
+  firstName: string;
+  lastName: string;
+} {
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length === 1) {
+    return { firstName: parts[0].slice(0, 60), lastName: '' };
+  }
+  return {
+    firstName: parts.slice(0, -1).join(' ').slice(0, 60),
+    lastName: parts[parts.length - 1].slice(0, 60),
+  };
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -54,10 +97,29 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly dataSource: DataSource,
+    private readonly verificationService: VerificationService,
+    private readonly notifications: NotificationsService,
+    private readonly activity: ActivityService,
   ) {}
 
-  async register(dto: RegisterDto): Promise<AuthSessionResult> {
+  /**
+   * Creates a client (active) or an agent (pending until an admin approves).
+   * No session is started: the front-end shows a success screen and the user
+   * signs in manually.
+   */
+  async register(
+    dto: RegisterDto,
+    files?: UploadedFileMap,
+  ): Promise<RegisterResponseDto> {
     const email = dto.email.trim().toLowerCase();
+    const roleName = dto.role ?? RoleName.CLIENT;
+    const isAgent = roleName === RoleName.AGENT;
+    const names = dto.fullName
+      ? splitFullName(dto.fullName)
+      : {
+          firstName: (dto.firstName ?? '').trim(),
+          lastName: (dto.lastName ?? '').trim(),
+        };
 
     const existing = await this.userRepository.findOne({
       where: { email },
@@ -66,63 +128,153 @@ export class AuthService {
     if (existing) {
       throw new ConflictException({
         code: ErrorCode.CONFLICT,
-        message: 'Email is already registered',
+        message: 'An account with this email already exists.',
+        details: [
+          { field: 'email', message: 'An account with this email already exists.' },
+        ],
       });
     }
 
-    const clientRole = await this.roleRepository.findOne({
-      where: { name: RoleName.CLIENT },
+    const role = await this.roleRepository.findOne({
+      where: { name: roleName },
     });
-    if (!clientRole) {
-      throw new InternalServerErrorException('Client role is not seeded');
+    if (!role) {
+      throw new InternalServerErrorException(`${roleName} role is not seeded`);
+    }
+
+    // Validate and upload files before touching the database.
+    let stored: StoredDocument[] = [];
+    if (isAgent) {
+      const items = this.verificationService.validateAgentFiles(files);
+      stored = await this.verificationService.uploadDocuments(
+        items,
+        `agents/pending-${randomUUID()}`,
+      );
+    } else if (dto.idNumber !== undefined) {
+      const { file, mime } = this.verificationService.validateBuyerFile(files);
+      stored = await this.verificationService.uploadDocuments(
+        [{ kind: 'id_photo', file, mime }],
+        `buyers/pending-${randomUUID()}`,
+      );
     }
 
     const passwordHash = await bcrypt.hash(dto.password, BCRYPT_COST);
-    const jti = randomUUID();
-    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
 
     let savedUser: User;
     try {
       savedUser = await this.dataSource.transaction(async (manager) => {
         const user = manager.create(User, {
-          roleId: clientRole.id,
-          firstName: dto.firstName.trim(),
-          lastName: dto.lastName.trim(),
+          roleId: role.id,
+          firstName: names.firstName,
+          lastName: names.lastName,
           email,
           passwordHash,
           phone: dto.phone ?? null,
-          status: UserStatus.ACTIVE,
+          status: isAgent ? UserStatus.PENDING : UserStatus.ACTIVE,
         });
-        const persistedUser = await manager.save(User, user);
+        const persisted = await manager.save(User, user);
+        persisted.role = role;
 
-        const refreshTokenRow = manager.create(RefreshToken, {
-          userId: persistedUser.id,
-          jti,
-          expiresAt,
-        });
-        await manager.save(RefreshToken, refreshTokenRow);
-
-        return persistedUser;
+        if (isAgent) {
+          await this.verificationService.saveAgentCredential(
+            manager,
+            persisted.id,
+            this.toAgentApplication(dto),
+            stored,
+          );
+        } else if (stored.length > 0) {
+          await this.verificationService.saveBuyerCheck(
+            manager,
+            persisted.id,
+            this.toBuyerId(dto),
+            stored[0],
+          );
+        }
+        return persisted;
       });
     } catch (error) {
+      await this.verificationService.discardDocuments(stored);
       if (this.isUniqueViolationError(error)) {
+        const detail = String(
+          (error as { driverError?: { detail?: string } }).driverError?.detail ?? '',
+        );
+        if (detail.includes('prc_license_no')) {
+          throw new ConflictException({
+            code: ErrorCode.CONFLICT,
+            message: 'This PRC license number is already registered.',
+            details: [
+              {
+                field: 'prcLicenseNo',
+                message: 'This PRC license number is already registered.',
+              },
+            ],
+          });
+        }
         throw new ConflictException({
           code: ErrorCode.CONFLICT,
-          message: 'Email is already registered',
+          message: 'An account with this email already exists.',
+          details: [
+            { field: 'email', message: 'An account with this email already exists.' },
+          ],
         });
       }
       throw error;
     }
 
-    const [accessToken, refreshToken] = await Promise.all([
-      this.signAccessToken(savedUser.id, clientRole.name),
-      this.signRefreshToken(savedUser.id, jti),
-    ]);
+    const fullName = `${savedUser.firstName} ${savedUser.lastName}`.trim();
+    if (isAgent) {
+      await this.verificationService.announceAgentApplication(
+        savedUser.id,
+        fullName,
+      );
+    } else {
+      if (stored.length > 0) {
+        await this.verificationService.announceBuyerCheck(savedUser.id, fullName);
+      }
+      await this.activity.log(
+        savedUser.id,
+        'system',
+        'client.registered',
+        `${fullName} created a client account`,
+      );
+    }
 
     return {
-      accessToken,
-      refreshToken,
-      user: this.toAuthUserDto(savedUser, clientRole.name),
+      user: this.toAuthUserDto(savedUser, role.name),
+      requiresApproval: isAgent,
+      message: isAgent
+        ? 'Your agent account is saved and its documents are pending review by an admin. Please sign in to continue.'
+        : 'Account created. Please sign in to continue.',
+    };
+  }
+
+  /**
+   * "Forgot password?" There is no email service, so the request notifies
+   * the admins, who issue a temporary password (POST /users/:id/reset-password).
+   * The answer is the same whether or not the email exists.
+   */
+  async forgotPassword(email: string): Promise<{ requested: true; message: string }> {
+    const user = await this.userRepository.findOne({
+      where: { email: email.trim().toLowerCase() },
+    });
+    if (user) {
+      await this.notifications.notifyRole(RoleName.ADMIN, {
+        type: 'system',
+        title: 'Password reset requested',
+        body: `${user.firstName} ${user.lastName} (${user.email}) asked for a password reset.`,
+        link: `/admin?tab=agents&focus=${user.id}`,
+      });
+      await this.activity.log(
+        user.id,
+        'system',
+        'password.reset_requested',
+        `Password reset requested for ${user.email}`,
+      );
+    }
+    return {
+      requested: true,
+      message:
+        'If an account exists for this email, an administrator will contact you with a temporary password.',
     };
   }
 
@@ -137,10 +289,7 @@ export class AuthService {
       .where('user.email = :email', { email })
       .getOne();
 
-    const isAccountUsable =
-      user !== null &&
-      user.deletedAt === null &&
-      user.status === UserStatus.ACTIVE;
+    const isAccountUsable = user !== null && canSignIn(user);
 
     const passwordValid = await bcrypt.compare(
       dto.password,
@@ -151,6 +300,20 @@ export class AuthService {
       throw new UnauthorizedException({
         code: ErrorCode.INVALID_CREDENTIALS,
         message: 'Invalid email or password',
+      });
+    }
+
+    if (dto.role !== undefined && dto.role !== user.role.name) {
+      const actual = user.role.name;
+      throw new ForbiddenException({
+        code: ErrorCode.ROLE_MISMATCH,
+        message: `This account is ${actual === RoleName.ADMIN || actual === RoleName.AGENT ? 'an' : 'a'} ${actual} account. Use the ${actual} sign-in tab.`,
+        details: [
+          {
+            field: 'role',
+            message: `This account is ${actual === RoleName.ADMIN || actual === RoleName.AGENT ? 'an' : 'a'} ${actual} account. Use the ${actual} sign-in tab.`,
+          },
+        ],
       });
     }
 
@@ -166,6 +329,7 @@ export class AuthService {
 
     return {
       accessToken,
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       refreshToken,
       user: this.toAuthUserDto(user, user.role.name),
     };
@@ -240,11 +404,7 @@ export class AuthService {
         .where('user.id = :id', { id: tokenRow.userId })
         .getOne();
 
-      if (
-        !user ||
-        user.deletedAt !== null ||
-        user.status !== UserStatus.ACTIVE
-      ) {
+      if (!user || !canSignIn(user)) {
         await manager.update(
           RefreshToken,
           { userId: tokenRow.userId, revokedAt: IsNull() },
@@ -291,6 +451,7 @@ export class AuthService {
 
     return {
       accessToken,
+      expiresIn: ACCESS_TOKEN_TTL_SECONDS,
       refreshToken,
       user: this.toAuthUserDto(txResult.user, txResult.roleName),
     };
@@ -321,7 +482,7 @@ export class AuthService {
       .where('user.id = :id', { id: userId })
       .getOne();
 
-    if (!user || user.status !== UserStatus.ACTIVE) {
+    if (!user || !canSignIn(user)) {
       throw new UnauthorizedException({
         code: ErrorCode.UNAUTHORIZED,
         message: 'User account is unavailable',
@@ -417,6 +578,28 @@ export class AuthService {
     return false;
   }
 
+  private toAgentApplication(dto: RegisterDto): AgentApplicationDto {
+    return {
+      prcLicenseNo: dto.prcLicenseNo ?? '',
+      licenseType: dto.licenseType!,
+      expiryDate: dto.expiryDate ?? '',
+      yearsExperience: dto.yearsExperience ?? 0,
+      areasServed: dto.areasServed ?? '',
+      supervisingBroker: dto.supervisingBroker,
+      tin: dto.tin ?? '',
+      licenseConsent: true,
+    };
+  }
+
+  private toBuyerId(dto: RegisterDto): BuyerIdDto {
+    return {
+      phone: dto.phone ?? '',
+      idType: dto.idType ?? '',
+      idNumber: dto.idNumber ?? '',
+      idConsent: true,
+    };
+  }
+
   private toAuthUserDto(user: User, role: RoleName): AuthUserDto {
     return {
       id: user.id,
@@ -424,9 +607,14 @@ export class AuthService {
       role,
       firstName: user.firstName,
       lastName: user.lastName,
+      name: `${user.firstName} ${user.lastName}`.trim(),
       email: user.email,
       phone: user.phone,
       status: user.status,
+      prcVerified: role === RoleName.AGENT && user.verifiedAt != null,
+      photoUrl: user.photoUrl ?? null,
+      title: user.title ?? null,
+      about: user.about ?? null,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };

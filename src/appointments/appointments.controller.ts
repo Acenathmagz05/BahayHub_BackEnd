@@ -25,7 +25,8 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { PaginatedResult, RequestUser } from '../common';
-import { CurrentUser, Role, Roles } from '../common';
+import { CurrentUser, Public, Role, Roles } from '../common';
+import { QuerySlotsDto } from './dto/query-slots.dto';
 import { AppointmentsService } from './appointments.service';
 import { AppointmentResponseDto } from './dto/appointment-response.dto';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
@@ -53,6 +54,19 @@ export class AppointmentsController {
     @CurrentUser() user: RequestUser,
   ): Promise<AppointmentResponseDto> {
     return this.appointmentsService.create(propertyId, dto, user);
+  }
+
+  @Public()
+  @Get('properties/:id/appointment-slots')
+  @ApiOperation({
+    summary:
+      'Viewing time slots for one day (30-minute steps, 08:00-17:30 Manila) with availability',
+  })
+  async slots(
+    @Param('id', ParseIntPipe) propertyId: number,
+    @Query() query: QuerySlotsDto,
+  ): Promise<Array<{ scheduledAt: string; time: string; available: boolean }>> {
+    return this.appointmentsService.availableSlots(propertyId, query.date);
   }
 
   @Get('appointments')

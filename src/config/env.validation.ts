@@ -9,7 +9,10 @@ export interface EnvConfig {
   JWT_ACCESS_SECRET: string;
   JWT_REFRESH_SECRET: string;
   COOKIE_SAME_SITE: 'lax' | 'strict' | 'none';
+  REFRESH_TOKEN_TRANSPORT: 'cookie' | 'body';
   CORS_ORIGIN: string;
+  COMMISSION_RATE: number;
+  RESERVATION_HOLD_DAYS: number;
   CLOUDINARY_CLOUD_NAME: string;
   CLOUDINARY_API_KEY: string;
   CLOUDINARY_API_SECRET: string;
@@ -56,7 +59,14 @@ export const envValidationSchema = Joi.object<EnvConfig>({
   COOKIE_SAME_SITE: Joi.string()
     .valid('lax', 'strict', 'none')
     .default('lax'),
+  REFRESH_TOKEN_TRANSPORT: Joi.string()
+    .valid('cookie', 'body')
+    .default('cookie'),
+  // Comma-separated list. An entry may use one "*" wildcard for preview hosts,
+  // for example https://balay-hub-*.vercel.app
   CORS_ORIGIN: Joi.string().trim().min(1).required(),
+  COMMISSION_RATE: Joi.number().min(0).max(1).default(0.1),
+  RESERVATION_HOLD_DAYS: Joi.number().integer().min(1).max(30).default(3),
   CLOUDINARY_CLOUD_NAME: Joi.string().trim().min(1).required(),
   CLOUDINARY_API_KEY: Joi.string().trim().min(1).required(),
   CLOUDINARY_API_SECRET: Joi.string().trim().min(1).required(),

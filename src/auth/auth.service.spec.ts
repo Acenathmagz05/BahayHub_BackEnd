@@ -1,3 +1,4 @@
+import { unitProviders } from '../../test/unit-providers';
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -57,6 +58,7 @@ describe('AuthService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        ...unitProviders(),
         AuthService,
         { provide: getRepositoryToken(User), useValue: mockUserRepo },
         { provide: getRepositoryToken(Role), useValue: mockRoleRepo },
@@ -102,38 +104,52 @@ describe('AuthService', () => {
       },
     );
 
-    mockJwtService.signAsync
-      .mockResolvedValueOnce('access.jwt.token')
-      .mockResolvedValueOnce('refresh.jwt.token');
-
     const result = await service.register({
       firstName: 'Juan',
       lastName: 'Dela Cruz',
       email: '  JUAN@Example.COM ',
       password: 'Password123',
       phone: '09171234567',
+      acceptTerms: true,
     });
 
-    expect(result.accessToken).toBe('access.jwt.token');
-    expect(result.refreshToken).toBe('refresh.jwt.token');
+    // Sign-up no longer starts a session: the user signs in afterwards.
+    expect(result).not.toHaveProperty('accessToken');
+    expect(result.requiresApproval).toBe(false);
     expect(result.user.email).toBe('juan@example.com');
     expect(result.user.role).toBe(RoleName.CLIENT);
+    expect(result.user.status).toBe('active');
     expect(result.user.id).toBe(10);
     expect('passwordHash' in result.user).toBe(false);
-    expect(savedEntities).toHaveLength(2);
+    expect(savedEntities).toHaveLength(1);
     expect(savedEntities[0]).toMatchObject({ entity: User });
-    expect(savedEntities[1]).toMatchObject({ entity: RefreshToken });
     expect(mockRefreshTokenRepo.save).not.toHaveBeenCalled();
-    expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(
-      1,
-      { sub: 10, role: RoleName.CLIENT },
-      expect.objectContaining({ algorithm: 'HS256' }),
+    expect(mockJwtService.signAsync).not.toHaveBeenCalled();
+  });
+
+  it('splits fullName into first and last name', async () => {
+    mockUserRepo.findOne.mockResolvedValue(null);
+    mockRoleRepo.findOne.mockResolvedValue({ id: 3, name: RoleName.CLIENT });
+    mockDataSource.transaction.mockImplementation(
+      (cb: (manager: unknown) => Promise<unknown>) =>
+        cb({
+          create: jest.fn((_entity: unknown, data: Record<string, unknown>) => ({ ...data })),
+          save: jest.fn((_entity: unknown, row: Record<string, unknown>) =>
+            Promise.resolve({ id: 11, ...row }),
+          ),
+        }),
     );
-    expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(
-      2,
-      { sub: 10, jti: expect.any(String) },
-      expect.objectContaining({ algorithm: 'HS256' }),
-    );
+
+    const result = await service.register({
+      fullName: 'Maria Clara Santos',
+      email: 'maria@example.com',
+      password: 'client123',
+      acceptTerms: true,
+    });
+
+    expect(result.user.firstName).toBe('Maria Clara');
+    expect(result.user.lastName).toBe('Santos');
+    expect(result.user.name).toBe('Maria Clara Santos');
   });
 
   it('throws CONFLICT when registering an existing email', async () => {
@@ -145,6 +161,7 @@ describe('AuthService', () => {
         lastName: 'Dela Cruz',
         email: 'juan@example.com',
         password: 'Password123',
+        acceptTerms: true,
       }),
     ).rejects.toThrow(ConflictException);
   });
@@ -170,6 +187,7 @@ describe('AuthService', () => {
         lastName: 'Dela Cruz',
         email: 'race@example.com',
         password: 'Password123',
+        acceptTerms: true,
       }),
     ).rejects.toMatchObject({
       status: 409,

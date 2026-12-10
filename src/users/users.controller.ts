@@ -10,11 +10,15 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
@@ -26,6 +30,7 @@ import {
 } from '@nestjs/swagger';
 import {
   CurrentUser,
+  MAX_DOCUMENT_BYTES,
   PaginatedResult,
   Role as RoleName,
   Roles,
@@ -37,6 +42,7 @@ import { UpdateMeDto } from './dto/update-me.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import {
   ChangePasswordResponseDto,
+  ResetPasswordResponseDto,
   UserResponseDto,
 } from './dto/user-response.dto';
 import { UsersService } from './users.service';
@@ -67,6 +73,41 @@ export class UsersController {
     @Body() dto: UpdateMeDto,
   ): Promise<UserResponseDto> {
     return this.usersService.updateMe(userId, dto);
+  }
+
+  @Post('me/photo')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MAX_DOCUMENT_BYTES } }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload my profile photo (JPG or PNG, up to 2 MB)' })
+  @ApiOkResponse({ type: UserResponseDto })
+  async updatePhoto(
+    @CurrentUser('id') userId: number,
+    @UploadedFile() file?: Express.Multer.File,
+  ): Promise<UserResponseDto> {
+    return this.usersService.updatePhoto(userId, file);
+  }
+
+  @Delete('me/photo')
+  @ApiOperation({ summary: 'Remove my profile photo' })
+  @ApiOkResponse({ type: UserResponseDto })
+  async removePhoto(@CurrentUser('id') userId: number): Promise<UserResponseDto> {
+    return this.usersService.removePhoto(userId);
+  }
+
+  @Roles(RoleName.ADMIN)
+  @Post(':id/reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Issue a temporary password (forgot-password flow; shown once) and sign the user out everywhere',
+  })
+  @ApiOkResponse({ type: ResetPasswordResponseDto })
+  async resetPassword(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<ResetPasswordResponseDto> {
+    return this.usersService.resetPassword(id);
   }
 
   @Patch('me/password')

@@ -185,7 +185,7 @@ describe('Properties (e2e)', () => {
     `);
 
     await dataSource.query(
-      'TRUNCATE TABLE "reservations", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE "reservations_logs", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
     );
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -265,7 +265,7 @@ describe('Properties (e2e)', () => {
   afterAll(async () => {
     if (dataSource?.isInitialized) {
       await dataSource.query(
-        'TRUNCATE TABLE "reservations", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
+        'TRUNCATE TABLE "reservations_logs", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
       );
     }
     if (app) {
@@ -440,6 +440,19 @@ describe('Properties (e2e)', () => {
       expect(created.lotAreaSqm).toBe(180);
       expect(created.isNewDevelopment).toBe(true);
       expect(created.canPayOnline).toBeUndefined();
+
+      // Agent listings wait for admin review before they appear in search
+      expect((created as unknown as { moderationStatus: string }).moderationStatus).toBe(
+        'awaiting_review',
+      );
+      await request(app.getHttpServer())
+        .get(`/api/properties/${created.id}`)
+        .expect(404);
+      await request(app.getHttpServer())
+        .patch(`/api/properties/${created.id}/moderation`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ status: 'published' })
+        .expect(200);
     });
 
     it('allows admin to create a listing for a valid active agent', async () => {
@@ -617,8 +630,8 @@ describe('Properties (e2e)', () => {
       // Insert confirmed reservation on propId -> manual status change returns 409 CONFLICT
       await dataSource.query(
         `
-        INSERT INTO "reservations" ("property_id", "client_id", "status", "confirmed_at")
-        VALUES ($1, $2, 'confirmed', now())
+        INSERT INTO "reservations_logs" ("property_id", "client_id", "status", "decided_by", "decided_at", "expires_at")
+        VALUES ($1, $2, 'confirmed', (SELECT "agent_id" FROM "properties" WHERE "id" = $1), now(), now() + interval '3 days')
         `,
         [propId, clientId],
       );
@@ -634,7 +647,7 @@ describe('Properties (e2e)', () => {
 
       // Remove confirmed reservation, move to sold, then invalid transition sold -> available returns 409 INVALID_STATUS_TRANSITION
       await dataSource.query(
-        'DELETE FROM "reservations" WHERE "property_id" = $1',
+        'DELETE FROM "reservations_logs" WHERE "property_id" = $1',
         [propId],
       );
       await request(app.getHttpServer())

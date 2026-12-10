@@ -1,36 +1,35 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ReservationStatus } from '../enums/reservation-status.enum';
 
-const RESERVATION_STATUS_VALUES = Object.values(ReservationStatus);
+export const RESERVATION_TARGETS = [
+  ReservationStatus.CONFIRMED,
+  ReservationStatus.DECLINED,
+  ReservationStatus.CANCELLED,
+] as const;
 
+/**
+ * Agent (owner) or admin: confirm or decline a pending request.
+ * Client: cancel own pending or confirmed request.
+ * Agent or admin: cancel a confirmed reservation.
+ */
 export class UpdateReservationDto {
-  @ApiProperty({
-    enum: RESERVATION_STATUS_VALUES,
-    example: ReservationStatus.CONFIRMED,
+  @ApiProperty({ enum: RESERVATION_TARGETS, example: ReservationStatus.CONFIRMED })
+  @IsIn(RESERVATION_TARGETS, {
+    message: `status must be one of: ${RESERVATION_TARGETS.join(', ')}`,
   })
-  @IsIn(RESERVATION_STATUS_VALUES, {
-    message: `status must be one of: ${RESERVATION_STATUS_VALUES.join(', ')}`,
-  })
-  status!: ReservationStatus;
+  status!: (typeof RESERVATION_TARGETS)[number];
 
   @ApiPropertyOptional({
-    example: 'Client paid reservation fee in person.',
-    maxLength: 1000,
-    nullable: true,
-  })
-  @IsOptional()
-  @IsString()
-  @MaxLength(1000)
-  notes?: string | null;
-
-  @ApiPropertyOptional({
-    example: 'Client withdrew request.',
+    example: 'Hold until Friday; bring two valid IDs.',
     maxLength: 255,
-    nullable: true,
   })
   @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.replace(/<[^>]*>/g, '').trim() : value,
+  )
   @IsString()
   @MaxLength(255)
-  cancelReason?: string | null;
+  decisionNote?: string;
 }

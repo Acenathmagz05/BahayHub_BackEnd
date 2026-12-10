@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ErrorCode, isPostgresErrorCode } from '../common';
+import { ErrorCode, isPostgresErrorCode, slugify } from '../common';
 import { CreatePropertyTypeDto } from './dto/create-property-type.dto';
 import { PropertyTypeResponseDto } from './dto/property-type-response.dto';
 import { UpdatePropertyTypeDto } from './dto/update-property-type.dto';
@@ -23,6 +23,7 @@ export class PropertyTypesService {
       select: {
         id: true,
         name: true,
+        key: true,
       },
       order: { id: 'ASC' },
     });
@@ -33,6 +34,7 @@ export class PropertyTypesService {
   async create(dto: CreatePropertyTypeDto): Promise<PropertyTypeResponseDto> {
     const entity = this.propertyTypesRepository.create({
       name: dto.name,
+      key: slugify(dto.name, 30),
     });
 
     try {
@@ -63,6 +65,7 @@ export class PropertyTypesService {
 
     if (dto.name !== undefined) {
       entity.name = dto.name;
+      entity.key = entity.key ?? slugify(dto.name, 30);
     }
 
     try {
@@ -103,6 +106,7 @@ export class PropertyTypesService {
     return {
       id: entity.id,
       name: entity.name,
+      key: entity.key ?? slugify(entity.name, 30),
     };
   }
 }

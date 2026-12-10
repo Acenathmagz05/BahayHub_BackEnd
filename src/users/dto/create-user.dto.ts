@@ -52,7 +52,7 @@ export class CreateUserDto {
   @MaxLength(72)
   @Matches(PASSWORD_REGEX, {
     message:
-      'password must contain at least one uppercase letter, one lowercase letter, and one digit',
+      'password must contain at least one letter and one number',
   })
   password!: string;
 

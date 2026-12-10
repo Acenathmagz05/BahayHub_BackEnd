@@ -15,6 +15,9 @@ export class UsersByStatusDto {
   @ApiProperty({ example: 8 })
   active!: number;
 
+  @ApiProperty({ example: 1, description: 'Agent applications waiting for approval' })
+  pending!: number;
+
   @ApiProperty({ example: 1 })
   inactive!: number;
 
@@ -107,10 +110,13 @@ export class ReservationsByStatusDto {
   confirmed!: number;
 
   @ApiProperty({ example: 1 })
+  declined!: number;
+
+  @ApiProperty({ example: 1 })
   cancelled!: number;
 
   @ApiProperty({ example: 1 })
-  completed!: number;
+  expired!: number;
 }
 
 export class ReservationsStatsDto {

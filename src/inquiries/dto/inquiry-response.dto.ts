@@ -1,5 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { InquiryStatus } from '../enums/inquiry-status.enum';
+import {
+  InquiryPriority,
+  InquiryRoutingStatus,
+  InquiryStatus,
+} from '../enums/inquiry-status.enum';
 
 export class InquiryPropertySummaryDto {
   @ApiProperty({ example: 1 })
@@ -55,8 +59,30 @@ export class InquiryResponseDto {
   @ApiProperty({ enum: InquiryStatus, example: InquiryStatus.NEW })
   status!: InquiryStatus;
 
+  @ApiProperty({ enum: InquiryPriority, example: InquiryPriority.NORMAL })
+  priority!: InquiryPriority;
+
+  @ApiProperty({ enum: InquiryRoutingStatus, example: InquiryRoutingStatus.NEW })
+  routingStatus!: InquiryRoutingStatus;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  assignedAgentId!: number | null;
+
+  @ApiPropertyOptional({ nullable: true, example: { id: 3, name: 'Anthony Adlawon' } })
+  assignedAgent!: { id: number; name: string } | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Client email: listing agent, assignee and admins only',
+  })
+  clientEmail?: string | null;
+
   @ApiProperty({ example: '2026-11-29T08:00:00.000Z' })
   createdAt!: Date;
+
+  @ApiProperty({ example: '2026-11-29T08:00:00.000Z' })
+  updatedAt!: Date;
 
   @ApiPropertyOptional({ type: InquiryPropertySummaryDto })
   property?: InquiryPropertySummaryDto;

@@ -1,6 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, Length, Matches } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import {
   NAME_REGEX,
   PHONE_REGEX,
@@ -43,4 +49,26 @@ export class UpdateMeDto {
     message: 'phone must match 09XXXXXXXXX or +639XXXXXXXXX',
   })
   phone?: string | null;
+
+  @ApiPropertyOptional({
+    example: 'Real Estate Broker · Libertad',
+    maxLength: 100,
+    nullable: true,
+  })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(100)
+  title?: string | null;
+
+  @ApiPropertyOptional({
+    example: 'Helps families find homes in Libertad and Villa Kananga.',
+    maxLength: 1000,
+    nullable: true,
+  })
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(1000)
+  about?: string | null;
 }

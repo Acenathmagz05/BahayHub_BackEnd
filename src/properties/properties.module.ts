@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Amenity } from '../amenities/entities/amenity.entity';
+import { Development } from '../developments/entities/development.entity';
 import { Favorite } from '../favorites/entities/favorite.entity';
 import { PropertyType } from '../property-types/entities/property-type.entity';
 import { User } from '../users/entities/user.entity';
@@ -18,6 +19,7 @@ import { PropertiesService } from './properties.service';
       Amenity,
       User,
       Favorite,
+      Development,
     ]),
   ],
   controllers: [PropertiesController],

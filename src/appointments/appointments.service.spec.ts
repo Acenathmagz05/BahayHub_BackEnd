@@ -1,3 +1,4 @@
+import { unitProviders } from '../../test/unit-providers';
 import {
   BadRequestException,
   ConflictException,
@@ -96,6 +97,7 @@ describe('AppointmentsService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        ...unitProviders(),
         AppointmentsService,
         {
           provide: getRepositoryToken(Appointment),

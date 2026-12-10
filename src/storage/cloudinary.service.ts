@@ -60,6 +60,113 @@ export class CloudinaryService {
     };
   }
 
+  /** Public image such as a profile photo; returns its CDN URL. */
+  async uploadPublicImage(
+    buffer: Buffer,
+    folder: string,
+  ): Promise<CloudinaryUploadResult> {
+    const publicId = `bahayhub/${folder}/${randomUUID()}`;
+    const result = await new Promise<UploadApiResponse>((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          public_id: publicId,
+          resource_type: 'image',
+          overwrite: false,
+          transformation: [{ width: 600, height: 600, crop: 'limit' }],
+        },
+        (error: unknown, uploadResult: UploadApiResponse | undefined) => {
+          if (error || !uploadResult) {
+            reject(
+              error instanceof Error
+                ? error
+                : new Error('Cloudinary upload failed'),
+            );
+            return;
+          }
+          resolve(uploadResult);
+        },
+      );
+      uploadStream.end(buffer);
+    });
+    return { imageUrl: result.secure_url, publicId: result.public_id };
+  }
+
+  /**
+   * Uploads a sensitive document (agent license, ID, clearance...) as an
+   * authenticated asset: it has no public URL and can only be opened through
+   * a short-lived signed link from getPrivateDocumentUrl().
+   */
+  async uploadPrivateDocument(
+    buffer: Buffer,
+    folder: string,
+    mimeType: string,
+  ): Promise<CloudinaryUploadResult> {
+    const publicId = `bahayhub/private/${folder}/${randomUUID()}`;
+    const result = await new Promise<UploadApiResponse>((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          public_id: publicId,
+          resource_type: 'image',
+          type: 'authenticated',
+          format: this.formatOf(mimeType),
+          overwrite: false,
+        },
+        (error: unknown, uploadResult: UploadApiResponse | undefined) => {
+          if (error || !uploadResult) {
+            reject(
+              error instanceof Error
+                ? error
+                : new Error('Cloudinary upload failed'),
+            );
+            return;
+          }
+          resolve(uploadResult);
+        },
+      );
+      uploadStream.end(buffer);
+    });
+
+    return { imageUrl: '', publicId: result.public_id };
+  }
+
+  /** Signed download link that expires after `ttlSeconds` (default 5 minutes). */
+  getPrivateDocumentUrl(
+    publicId: string,
+    mimeType: string,
+    ttlSeconds = 300,
+  ): string {
+    return cloudinary.utils.private_download_url(
+      publicId,
+      this.formatOf(mimeType),
+      {
+        resource_type: 'image',
+        type: 'authenticated',
+        expires_at: Math.floor(Date.now() / 1000) + ttlSeconds,
+      },
+    );
+  }
+
+  async deletePrivateDocument(publicId: string): Promise<void> {
+    try {
+      await cloudinary.uploader.destroy(publicId, {
+        resource_type: 'image',
+        type: 'authenticated',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Best-effort private delete failed for "${publicId}": ${message}`,
+      );
+    }
+  }
+
+  private formatOf(mimeType: string): string {
+    if (mimeType === 'application/pdf') {
+      return 'pdf';
+    }
+    return mimeType === 'image/png' ? 'png' : 'jpg';
+  }
+
   async deleteImage(urlOrPublicId: string): Promise<void> {
     const publicId = this.extractPublicId(urlOrPublicId);
     if (!publicId) {

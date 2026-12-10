@@ -24,6 +24,7 @@ describe('AuthController & EnvValidation', () => {
   describe('AuthController cookie options', () => {
     const sessionResult: AuthSessionResult = {
       accessToken: 'access-token',
+      expiresIn: 900,
       refreshToken: 'refresh-token',
       user: {
         id: 1,
@@ -31,9 +32,14 @@ describe('AuthController & EnvValidation', () => {
         role: Role.CLIENT,
         firstName: 'Juan',
         lastName: 'Dela Cruz',
+        name: 'Juan Dela Cruz',
         email: 'juan@example.com',
         phone: null,
         status: UserStatus.ACTIVE,
+        prcVerified: false,
+        photoUrl: null,
+        title: null,
+        about: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       },
@@ -102,7 +108,7 @@ describe('AuthController & EnvValidation', () => {
       );
 
       const req = { cookies: { refresh_token: 'refresh-token' } } as Request;
-      await controller.logout(req, res);
+      await controller.logout(req, {}, res);
 
       expect(clearCookieMock).toHaveBeenCalledWith('refresh_token', {
         httpOnly: true,

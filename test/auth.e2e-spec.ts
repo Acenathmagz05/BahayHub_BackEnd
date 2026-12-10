@@ -141,6 +141,7 @@ describe('Auth (e2e)', () => {
         email,
         password: 'Password123',
         phone: '09171234567',
+        acceptTerms: true,
         ...overrides,
       });
   };
@@ -151,30 +152,65 @@ describe('Auth (e2e)', () => {
       .send({ email, password });
   };
 
-  it('registers a client, sets httpOnly refresh cookie, and returns numeric ids without passwordHash', async () => {
+  it('registers a client without starting a session and returns numeric ids without passwordHash', async () => {
     const rawEmail = 'Juan.Client@Example.com';
     const res = await registerClient({ email: rawEmail }).expect(201);
 
     expect(res.body.success).toBe(true);
-    expect(typeof res.body.data.accessToken).toBe('string');
+    expect(res.body.data.accessToken).toBeUndefined();
+    expect(res.body.data.requiresApproval).toBe(false);
     expect(res.body.data.user).toMatchObject({
       id: expect.any(Number),
       roleId: expect.any(Number),
       role: Role.CLIENT,
       firstName: 'Juan',
       lastName: 'Dela Cruz',
+      name: 'Juan Dela Cruz',
       email: 'juan.client@example.com',
       phone: '09171234567',
       status: UserStatus.ACTIVE,
     });
     expect(res.body.data.user.passwordHash).toBeUndefined();
-
-    const cookieHeader = getSetCookieHeaders(res.headers['set-cookie']).join(
-      ';',
+    expect(getSetCookieHeaders(res.headers['set-cookie']).join(';')).not.toContain(
+      'refresh_token=',
     );
-    expect(cookieHeader).toContain('refresh_token=');
-    expect(cookieHeader).toContain('HttpOnly');
-    expect(cookieHeader).toContain('Path=/api/auth');
+
+    // The front-end sends one "Full name" field
+    const full = await registerClient({
+      email: uniqueEmail('fullname'),
+      firstName: undefined,
+      lastName: undefined,
+      fullName: 'Maria Clara Santos',
+    }).expect(201);
+    expect(full.body.data.user.firstName).toBe('Maria Clara');
+    expect(full.body.data.user.lastName).toBe('Santos');
+  });
+
+  it('accepts the front-end password rule (letter + number) and requires the terms box', async () => {
+    await registerClient({ email: uniqueEmail('pw'), password: 'client123' }).expect(201);
+    const weak = await registerClient({ email: uniqueEmail('pw2'), password: 'abcdefgh' }).expect(400);
+    expect(weak.body.error.code).toBe(ErrorCode.VALIDATION_ERROR);
+    const noTerms = await registerClient({ email: uniqueEmail('terms'), acceptTerms: false }).expect(400);
+    expect(noTerms.body.error.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'acceptTerms' })]),
+    );
+  });
+
+  it('rejects an agent application without the required documents', async () => {
+    const res = await registerClient({
+      email: uniqueEmail('agent'),
+      role: 'agent',
+      prcLicenseNo: '0099887',
+      licenseType: 'Real Estate Broker',
+      expiryDate: '2030-01-31',
+      yearsExperience: 3,
+      areasServed: 'Libertad',
+      tin: '123-456-789',
+      licenseConsent: true,
+    }).expect(400);
+    expect(res.body.error.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'license' })]),
+    );
   });
 
   it('throttles register on the 6th attempt in a minute from the same IP with 429', async () => {
@@ -239,9 +275,10 @@ describe('Auth (e2e)', () => {
   it('rejects tampered access and refresh tokens and expired refresh tokens', async () => {
     const email = uniqueEmail('tamper');
     const regRes = await registerClient({ email }).expect(201);
-    const accessToken = regRes.body.data.accessToken as string;
+    const sessionRes = await loginClient(email).expect(200);
+    const accessToken = sessionRes.body.data.accessToken as string;
     const refreshToken = extractCookieValue(
-      regRes.headers['set-cookie'],
+      sessionRes.headers['set-cookie'],
       'refresh_token',
     )!;
 
@@ -435,8 +472,9 @@ describe('Auth (e2e)', () => {
       201,
     );
     const suspendedId = regSuspended.body.data.user.id as number;
+    const suspendedSession = await loginClient(suspendedEmail).expect(200);
     const suspendedRefresh = extractCookieValue(
-      regSuspended.headers['set-cookie'],
+      suspendedSession.headers['set-cookie'],
       'refresh_token',
     )!;
 
@@ -457,8 +495,9 @@ describe('Auth (e2e)', () => {
     const deletedEmail = uniqueEmail('deleted');
     const regDeleted = await registerClient({ email: deletedEmail }).expect(201);
     const deletedId = regDeleted.body.data.user.id as number;
+    const deletedSession = await loginClient(deletedEmail).expect(200);
     const deletedRefresh = extractCookieValue(
-      regDeleted.headers['set-cookie'],
+      deletedSession.headers['set-cookie'],
       'refresh_token',
     )!;
 

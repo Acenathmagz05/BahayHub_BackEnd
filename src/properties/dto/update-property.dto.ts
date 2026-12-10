@@ -16,7 +16,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { ListingType } from '../enums/property.enum';
+import { ListingType, TurnoverStage } from '../enums/property.enum';
 import { stripHtmlTags } from './create-property.dto';
 import { UpdateAddressDto } from './update-address.dto';
 
@@ -98,7 +98,7 @@ export class UpdatePropertyDto {
   @ApiPropertyOptional({ example: 2, minimum: 0, maximum: 50 })
   @IsOptional()
   @Type(() => Number)
-  @IsInt()
+  @IsNumber({ maxDecimalPlaces: 1 })
   @Min(0)
   @Max(50)
   bathrooms?: number;
@@ -118,6 +118,54 @@ export class UpdatePropertyDto {
   @IsPositive()
   @Max(99999999.99)
   lotAreaSqm?: number | null;
+
+  @ApiPropertyOptional({ example: 1, nullable: true, description: 'New-development project' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  developmentId?: number | null;
+
+  @ApiPropertyOptional({ enum: TurnoverStage, nullable: true })
+  @IsOptional()
+  @IsEnum(TurnoverStage)
+  turnoverStage?: TurnoverStage | null;
+
+  @ApiPropertyOptional({ example: 95, minimum: 0, nullable: true })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(999999.99)
+  hoaDuesPerSqm?: number | null;
+
+  @ApiPropertyOptional({
+    example: 'Corner Unit',
+    maxLength: 60,
+    nullable: true,
+    description: 'Card sub-label: lease term, floor, slots, price per sqm...',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(60)
+  tagline?: string | null;
+
+  @ApiPropertyOptional({
+    example: 'Furnished',
+    maxLength: 60,
+    nullable: true,
+    description: 'Photo badge: furnishing, parking, zone, project stage...',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(60)
+  badge?: string | null;
 
   @ApiPropertyOptional({ type: UpdateAddressDto })
   @IsOptional()

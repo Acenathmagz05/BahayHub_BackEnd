@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'node:crypto';
 import {
   Brackets,
   DataSource,
@@ -16,12 +17,14 @@ import {
 } from 'typeorm';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import {
+  assertValidDocument,
   ErrorCode,
   PaginatedResult,
   Role as RoleName,
   UserStatus,
 } from '../common';
 import { Role } from '../roles/entities/role.entity';
+import { CloudinaryService } from '../storage/cloudinary.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { ListUsersQueryDto } from './dto/list-users-query.dto';
@@ -29,6 +32,7 @@ import { UpdateMeDto } from './dto/update-me.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import {
   ChangePasswordResponseDto,
+  ResetPasswordResponseDto,
   UserResponseDto,
 } from './dto/user-response.dto';
 import { User } from './entities/user.entity';
@@ -43,6 +47,7 @@ export class UsersService {
     @InjectRepository(Role)
     private readonly rolesRepository: Repository<Role>,
     private readonly dataSource: DataSource,
+    private readonly cloudinaryService: CloudinaryService,
   ) {}
 
   async findMe(userId: number): Promise<UserResponseDto> {
@@ -86,9 +91,99 @@ export class UsersService {
     if (dto.phone !== undefined) {
       user.phone = dto.phone;
     }
+    if (dto.title !== undefined) {
+      user.title = dto.title || null;
+    }
+    if (dto.about !== undefined) {
+      user.about = dto.about || null;
+    }
 
     const saved = await this.usersRepository.save(user);
     return this.toUserResponse(saved);
+  }
+
+  /** Profile photo (JPG or PNG up to 2 MB), stored as a public image. */
+  async updatePhoto(
+    userId: number,
+    file: Express.Multer.File | undefined,
+  ): Promise<UserResponseDto> {
+    const mime = assertValidDocument(file, 'file');
+    if (mime === 'application/pdf') {
+      throw new BadRequestException({
+        code: ErrorCode.VALIDATION_ERROR,
+        message: 'Validation failed',
+        details: [{ field: 'file', message: 'Use a JPG or PNG photo.' }],
+      });
+    }
+    const user = await this.usersRepository.findOne({
+      where: { id: userId },
+      relations: { role: true },
+    });
+    if (!user) {
+      throw new NotFoundException({
+        code: ErrorCode.NOT_FOUND,
+        message: 'User not found',
+      });
+    }
+    const uploaded = await this.cloudinaryService.uploadPublicImage(
+      (file as Express.Multer.File).buffer,
+      `profiles/${userId}`,
+    );
+    const previous = user.photoUrl;
+    user.photoUrl = uploaded.imageUrl;
+    const saved = await this.usersRepository.save(user);
+    if (previous) {
+      await this.cloudinaryService.deleteImage(previous);
+    }
+    return this.toUserResponse(saved);
+  }
+
+  async removePhoto(userId: number): Promise<UserResponseDto> {
+    const user = await this.usersRepository.findOne({
+      where: { id: userId },
+      relations: { role: true },
+    });
+    if (!user) {
+      throw new NotFoundException({
+        code: ErrorCode.NOT_FOUND,
+        message: 'User not found',
+      });
+    }
+    if (user.photoUrl) {
+      await this.cloudinaryService.deleteImage(user.photoUrl);
+      user.photoUrl = null;
+      await this.usersRepository.save(user);
+    }
+    return this.toUserResponse(user);
+  }
+
+  /**
+   * Admin-issued temporary password (the "Forgot password?" flow has no
+   * email service). Revokes the user's sessions.
+   */
+  async resetPassword(id: number): Promise<ResetPasswordResponseDto> {
+    const user = await this.usersRepository.findOneBy({ id });
+    if (!user) {
+      throw new NotFoundException({
+        code: ErrorCode.NOT_FOUND,
+        message: 'User not found',
+      });
+    }
+    const alphabet = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = randomBytes(10);
+    let temporaryPassword = '';
+    for (let i = 0; i < 10; i += 1) {
+      temporaryPassword += alphabet[bytes[i] % alphabet.length];
+    }
+    // Guarantee the letter + number rule.
+    temporaryPassword = `${temporaryPassword.slice(0, 8)}a${(bytes[0] % 8) + 2}`;
+
+    const passwordHash = await bcrypt.hash(temporaryPassword, BCRYPT_COST);
+    await this.dataSource.transaction(async (manager) => {
+      await manager.update(User, { id }, { passwordHash });
+      await this.revokeActiveRefreshTokens(manager, id);
+    });
+    return { temporaryPassword };
   }
 
   async changePassword(
@@ -297,6 +392,21 @@ export class UsersService {
       if (dto.status !== undefined) {
         user.status = dto.status;
       }
+      if (dto.verified !== undefined) {
+        if (user.role.name !== RoleName.AGENT) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_ERROR,
+            message: 'Validation failed',
+            details: [
+              { field: 'verified', message: 'Only agents can be verified' },
+            ],
+          });
+        }
+        user.verifiedAt = dto.verified ? (user.verifiedAt ?? new Date()) : null;
+        if (dto.verified && user.status === UserStatus.PENDING) {
+          user.status = UserStatus.ACTIVE;
+        }
+      }
 
       let saved: User;
       try {
@@ -403,6 +513,12 @@ export class UsersService {
       email: user.email,
       phone: user.phone,
       status: user.status,
+      name: `${user.firstName} ${user.lastName}`.trim(),
+      prcVerified: user.role.name === RoleName.AGENT && user.verifiedAt != null,
+      verifiedAt: user.verifiedAt ?? null,
+      photoUrl: user.photoUrl ?? null,
+      title: user.title ?? null,
+      about: user.about ?? null,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };

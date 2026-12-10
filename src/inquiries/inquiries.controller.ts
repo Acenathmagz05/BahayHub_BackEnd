@@ -34,6 +34,7 @@ import {
 } from './dto/inquiry-response.dto';
 import { QueryInquiriesDto } from './dto/query-inquiries.dto';
 import { UpdateInquiryStatusDto } from './dto/update-inquiry-status.dto';
+import { RouteInquiryDto } from './dto/route-inquiry.dto';
 import { InquiriesService } from './inquiries.service';
 
 @ApiTags('Inquiries')
@@ -140,6 +141,21 @@ export class InquiriesController {
     @CurrentUser() user: RequestUser,
   ): Promise<InquiryResponseDto> {
     return this.inquiriesService.updateStatus(id, dto, user);
+  }
+
+  @Roles(Role.AGENT, Role.ADMIN)
+  @Patch('inquiries/:id/route')
+  @ApiOperation({
+    summary:
+      'Request routing. Admin: assign agent, priority, status. Agent (owner or assignee): progress status.',
+  })
+  @ApiOkResponse({ type: InquiryResponseDto })
+  async route(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RouteInquiryDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<InquiryResponseDto> {
+    return this.inquiriesService.route(id, dto, user);
   }
 
   @Roles(Role.ADMIN)

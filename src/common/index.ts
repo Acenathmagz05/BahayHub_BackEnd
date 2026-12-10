@@ -13,3 +13,5 @@ export * from './interfaces/request-user.interface';
 export * from './pipes/validation.pipe';
 export * from './transformers/bigint.transformer';
 export * from './utils/postgres-error.util';
+export * from './utils/file-signature.util';
+export * from './utils/slug.util';

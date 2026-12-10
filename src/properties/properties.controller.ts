@@ -23,6 +23,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -35,9 +36,17 @@ import {
   Roles,
 } from '../common';
 import { CreatePropertyDto } from './dto/create-property.dto';
-import { PropertyResponseDto } from './dto/property-response.dto';
+import { ModeratePropertyDto } from './dto/moderate-property.dto';
+import {
+  LocationCountDto,
+  PropertyResponseDto,
+  PropertyStatsResponseDto,
+} from './dto/property-response.dto';
 import { QueryMyPropertiesDto } from './dto/query-my-properties.dto';
-import { QueryPropertiesDto } from './dto/query-properties.dto';
+import {
+  QueryPropertiesDto,
+  QueryReviewQueueDto,
+} from './dto/query-properties.dto';
 import { UpdatePropertyAmenitiesDto } from './dto/update-property-amenities.dto';
 import { UpdatePropertyStatusDto } from './dto/update-property-status.dto';
 import { UpdatePropertyDto } from './dto/update-property.dto';
@@ -51,53 +60,92 @@ export class PropertiesController {
   @Public()
   @UseGuards(OptionalJwtAuthGuard)
   @Get()
-  @ApiOperation({ summary: 'Search and list properties (public, optional JWT)' })
+  @ApiOperation({
+    summary:
+      'Search published listings (public, optional JWT). Default status: available,reserved',
+  })
   @ApiOkResponse({ type: [PropertyResponseDto] })
   @ApiBadRequestResponse({ description: 'Invalid query parameters' })
-  async findAll(
+  findAll(
     @Query() query: QueryPropertiesDto,
     @CurrentUser() user?: RequestUser,
   ): Promise<PaginatedResult<PropertyResponseDto[]>> {
     return this.propertiesService.findAll(query, user);
   }
 
+  @Public()
+  @Get('stats')
+  @ApiOperation({ summary: 'Hero statistics computed from published listings' })
+  @ApiOkResponse({ type: PropertyStatsResponseDto })
+  stats(): Promise<PropertyStatsResponseDto> {
+    return this.propertiesService.stats();
+  }
+
+  @Public()
+  @Get('locations')
+  @ApiOperation({
+    summary: 'Display locations with published listings (Location filter, chips)',
+  })
+  @ApiOkResponse({ type: [LocationCountDto] })
+  locations(): Promise<LocationCountDto[]> {
+    return this.propertiesService.locations();
+  }
+
   @ApiBearerAuth()
   @Roles(Role.AGENT)
   @Get('mine')
-  @ApiOperation({ summary: 'List logged-in agent own properties' })
+  @ApiOperation({
+    summary: 'My listings in every status, with review status, views and inquiry counts',
+  })
   @ApiOkResponse({ type: [PropertyResponseDto] })
   @ApiUnauthorizedResponse({ description: 'Authentication required' })
   @ApiForbiddenResponse({ description: 'Agent role required' })
-  async findMine(
+  findMine(
     @Query() query: QueryMyPropertiesDto,
     @CurrentUser() user: RequestUser,
   ): Promise<PaginatedResult<PropertyResponseDto[]>> {
     return this.propertiesService.findMine(query, user);
   }
 
+  @ApiBearerAuth()
+  @Roles(Role.ADMIN)
+  @Get('review-queue')
+  @ApiOperation({ summary: 'Admin listing review queue (default awaiting_review)' })
+  @ApiOkResponse({ type: [PropertyResponseDto] })
+  reviewQueue(
+    @Query() query: QueryReviewQueueDto,
+  ): Promise<PaginatedResult<PropertyResponseDto[]>> {
+    return this.propertiesService.findReviewQueue(query);
+  }
+
   @Public()
   @UseGuards(OptionalJwtAuthGuard)
-  @Get(':id')
-  @ApiOperation({ summary: 'Get property details (public, optional JWT)' })
+  @Get(':idOrSlug')
+  @ApiParam({ name: 'idOrSlug', example: 'modern-tropical-house-with-pool' })
+  @ApiOperation({
+    summary: 'Listing details by id or slug (public, optional JWT); includes canReserve',
+  })
   @ApiOkResponse({ type: PropertyResponseDto })
   @ApiNotFoundResponse({ description: 'Property not found' })
-  async findOne(
-    @Param('id', ParseIntPipe) id: number,
+  findOne(
+    @Param('idOrSlug') idOrSlug: string,
     @CurrentUser() user?: RequestUser,
   ): Promise<PropertyResponseDto> {
-    return this.propertiesService.findOne(id, user);
+    return this.propertiesService.findOne(idOrSlug, user, true);
   }
 
   @ApiBearerAuth()
   @Roles(Role.AGENT, Role.ADMIN)
   @Post()
-  @ApiOperation({ summary: 'Create a property listing (agent or admin)' })
+  @ApiOperation({
+    summary:
+      'Create a listing. Agent listings go to admin review (or draft); admin listings publish at once.',
+  })
   @ApiCreatedResponse({ type: PropertyResponseDto })
   @ApiBadRequestResponse({ description: 'Validation failed' })
-  @ApiUnauthorizedResponse({ description: 'Authentication required' })
-  @ApiForbiddenResponse({ description: 'Agent or admin role required' })
-  @ApiNotFoundResponse({ description: 'Property type not found' })
-  async create(
+  @ApiForbiddenResponse({ description: 'Role not allowed, or agent not yet verified' })
+  @ApiNotFoundResponse({ description: 'Property type or development not found' })
+  create(
     @Body() dto: CreatePropertyDto,
     @CurrentUser() user: RequestUser,
   ): Promise<PropertyResponseDto> {
@@ -107,13 +155,10 @@ export class PropertiesController {
   @ApiBearerAuth()
   @Roles(Role.AGENT, Role.ADMIN)
   @Patch(':id')
-  @ApiOperation({ summary: 'Update a property listing (owner agent or admin)' })
+  @ApiOperation({ summary: 'Update a listing (owner agent or admin)' })
   @ApiOkResponse({ type: PropertyResponseDto })
-  @ApiBadRequestResponse({ description: 'Validation failed' })
-  @ApiUnauthorizedResponse({ description: 'Authentication required' })
   @ApiForbiddenResponse({ description: 'Not property owner or admin' })
-  @ApiNotFoundResponse({ description: 'Property or property type not found' })
-  async update(
+  update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdatePropertyDto,
     @CurrentUser() user: RequestUser,
@@ -123,18 +168,40 @@ export class PropertiesController {
 
   @ApiBearerAuth()
   @Roles(Role.AGENT, Role.ADMIN)
-  @Patch(':id/status')
-  @ApiOperation({ summary: 'Update property status (owner agent or admin)' })
+  @Post(':id/submit')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send a draft or revised listing to admin review' })
   @ApiOkResponse({ type: PropertyResponseDto })
-  @ApiBadRequestResponse({ description: 'Validation failed' })
-  @ApiUnauthorizedResponse({ description: 'Authentication required' })
-  @ApiForbiddenResponse({ description: 'Not property owner or admin' })
-  @ApiNotFoundResponse({ description: 'Property not found' })
+  @ApiConflictResponse({ description: 'Listing is not a draft or revision' })
+  submit(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: RequestUser,
+  ): Promise<PropertyResponseDto> {
+    return this.propertiesService.submitForReview(id, user);
+  }
+
+  @ApiBearerAuth()
+  @Roles(Role.ADMIN)
+  @Patch(':id/moderation')
+  @ApiOperation({ summary: 'Admin: publish, request revision, or reject a listing' })
+  @ApiOkResponse({ type: PropertyResponseDto })
+  moderate(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ModeratePropertyDto,
+    @CurrentUser() user: RequestUser,
+  ): Promise<PropertyResponseDto> {
+    return this.propertiesService.moderate(id, dto, user);
+  }
+
+  @ApiBearerAuth()
+  @Roles(Role.AGENT, Role.ADMIN)
+  @Patch(':id/status')
+  @ApiOperation({ summary: 'Update availability (owner agent or admin)' })
+  @ApiOkResponse({ type: PropertyResponseDto })
   @ApiConflictResponse({
-    description:
-      'Invalid status transition or confirmed reservation exists for property',
+    description: 'Invalid transition or a confirmed reservation holds the listing',
   })
-  async updateStatus(
+  updateStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdatePropertyStatusDto,
     @CurrentUser() user: RequestUser,
@@ -145,15 +212,9 @@ export class PropertiesController {
   @ApiBearerAuth()
   @Roles(Role.AGENT, Role.ADMIN)
   @Put(':id/amenities')
-  @ApiOperation({
-    summary: 'Replace amenities on a property listing (owner agent or admin)',
-  })
+  @ApiOperation({ summary: 'Replace amenities on a listing (owner agent or admin)' })
   @ApiOkResponse({ type: PropertyResponseDto })
-  @ApiBadRequestResponse({ description: 'Validation failed' })
-  @ApiUnauthorizedResponse({ description: 'Authentication required' })
-  @ApiForbiddenResponse({ description: 'Not property owner or admin' })
-  @ApiNotFoundResponse({ description: 'Property or amenity not found' })
-  async updateAmenities(
+  updateAmenities(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdatePropertyAmenitiesDto,
     @CurrentUser() user: RequestUser,
@@ -165,14 +226,9 @@ export class PropertiesController {
   @Roles(Role.AGENT, Role.ADMIN)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({
-    summary: 'Soft-delete a property listing (owner agent or admin)',
-  })
+  @ApiOperation({ summary: 'Soft-delete a listing (owner agent or admin)' })
   @ApiNoContentResponse({ description: 'Property soft-deleted' })
-  @ApiUnauthorizedResponse({ description: 'Authentication required' })
-  @ApiForbiddenResponse({ description: 'Not property owner or admin' })
-  @ApiNotFoundResponse({ description: 'Property not found' })
-  async remove(
+  remove(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: RequestUser,
   ): Promise<void> {

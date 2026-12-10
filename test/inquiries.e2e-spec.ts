@@ -172,7 +172,7 @@ describe('Inquiries (e2e)', () => {
     `);
 
     await dataSource.query(
-      'TRUNCATE TABLE "inquiry_messages", "inquiries", "appointments", "reservations", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE "inquiry_messages", "inquiries", "appointments", "reservations_logs", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
     );
 
     const passwordHash = await bcrypt.hash(password, 12);

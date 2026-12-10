@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsOptional,
@@ -69,4 +70,13 @@ export class UpdateUserDto {
   @IsOptional()
   @IsEnum(RoleName)
   roleName?: RoleName;
+
+  @ApiPropertyOptional({
+    example: true,
+    description:
+      'Agents only: true sets verified_at (PRC Verified label), false clears it',
+  })
+  @IsOptional()
+  @IsBoolean()
+  verified?: boolean;
 }

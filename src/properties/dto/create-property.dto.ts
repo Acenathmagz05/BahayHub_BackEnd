@@ -17,7 +17,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { ListingType } from '../enums/property.enum';
+import { ListingType, TurnoverStage } from '../enums/property.enum';
 import { CreateAddressDto } from './create-address.dto';
 
 export function stripHtmlTags(value: unknown): unknown {
@@ -97,7 +97,7 @@ export class CreatePropertyDto {
   @ApiPropertyOptional({ example: 2, minimum: 0, maximum: 50, default: 0 })
   @IsOptional()
   @Type(() => Number)
-  @IsInt()
+  @IsNumber({ maxDecimalPlaces: 1 })
   @Min(0)
   @Max(50)
   bathrooms?: number;
@@ -118,6 +118,54 @@ export class CreatePropertyDto {
   @Max(99999999.99)
   lotAreaSqm?: number | null;
 
+  @ApiPropertyOptional({ example: 1, nullable: true, description: 'New-development project' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  developmentId?: number | null;
+
+  @ApiPropertyOptional({ enum: TurnoverStage, nullable: true })
+  @IsOptional()
+  @IsEnum(TurnoverStage)
+  turnoverStage?: TurnoverStage | null;
+
+  @ApiPropertyOptional({ example: 95, minimum: 0, nullable: true })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(999999.99)
+  hoaDuesPerSqm?: number | null;
+
+  @ApiPropertyOptional({
+    example: 'Corner Unit',
+    maxLength: 60,
+    nullable: true,
+    description: 'Card sub-label: lease term, floor, slots, price per sqm...',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(60)
+  tagline?: string | null;
+
+  @ApiPropertyOptional({
+    example: 'Furnished',
+    maxLength: 60,
+    nullable: true,
+    description: 'Photo badge: furnishing, parking, zone, project stage...',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MaxLength(60)
+  badge?: string | null;
+
   @ApiProperty({ type: CreateAddressDto })
   @IsDefined()
   @IsObject()
@@ -134,4 +182,13 @@ export class CreatePropertyDto {
   @IsInt()
   @Min(1)
   agentId?: number;
+
+  @ApiPropertyOptional({
+    example: false,
+    default: false,
+    description: 'Agents: save without sending to admin review',
+  })
+  @IsOptional()
+  @IsBoolean()
+  saveAsDraft?: boolean;
 }

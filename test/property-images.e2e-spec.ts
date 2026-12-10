@@ -164,7 +164,7 @@ describe('PropertyImages (e2e)', () => {
     `);
 
     await dataSource.query(
-      'TRUNCATE TABLE "property_images", "reservations", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE "property_images", "reservations_logs", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
     );
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -245,6 +245,13 @@ describe('PropertyImages (e2e)', () => {
       .expect(201);
 
     propertyId = (createdProp.body as ApiSuccessBody<{ id: number }>).data.id;
+
+    // Agent listings start in admin review; publish so public reads work.
+    await request(app.getHttpServer())
+      .patch(`/api/properties/${propertyId}/moderation`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'published' })
+      .expect(200);
   });
 
   afterAll(async () => {

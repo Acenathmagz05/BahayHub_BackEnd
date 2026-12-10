@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { isOriginAllowed, parseCorsOrigins } from './config/cors';
 import { EnvValidationError, validateEnv } from './config/env.validation';
 
 async function bootstrap() {
@@ -33,15 +34,17 @@ async function bootstrap() {
   app.use(helmet());
   app.use(cookieParser());
 
-  const corsOriginRaw = configService.get<string>('CORS_ORIGIN', '');
-  const corsOrigins = corsOriginRaw
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter((origin) => origin.length > 0);
+  const corsOrigins = parseCorsOrigins(
+    configService.get<string>('CORS_ORIGIN', ''),
+  );
 
   app.enableCors({
-    origin: corsOrigins,
+    origin: (
+      origin: string | undefined,
+      callback: (error: Error | null, allow?: boolean) => void,
+    ) => callback(null, isOriginAllowed(origin, corsOrigins)),
     credentials: true,
+    exposedHeaders: ['Retry-After'],
   });
 
   const swaggerConfig = new DocumentBuilder()
@@ -56,8 +59,10 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
 
+  app.enableShutdownHooks();
+
   const port = configService.get<number>('PORT', 3000);
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
 }
 
 void bootstrap();

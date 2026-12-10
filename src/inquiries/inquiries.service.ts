@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -6,7 +7,18 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { ErrorCode, PaginatedResult, RequestUser, Role } from '../common';
+import { ActivityService } from '../activity/activity.service';
+import {
+  ErrorCode,
+  PaginatedResult,
+  RequestUser,
+  Role,
+  UserStatus,
+} from '../common';
+import { NotificationsService } from '../notifications/notifications.service';
+import { ModerationStatus } from '../properties/enums/property.enum';
+import { User } from '../users/entities/user.entity';
+import { RouteInquiryDto } from './dto/route-inquiry.dto';
 import { Property } from '../properties/entities/property.entity';
 import { CreateInquiryMessageDto } from './dto/create-inquiry-message.dto';
 import { CreateInquiryDto } from './dto/create-inquiry.dto';
@@ -18,7 +30,10 @@ import { QueryInquiriesDto } from './dto/query-inquiries.dto';
 import { UpdateInquiryStatusDto } from './dto/update-inquiry-status.dto';
 import { InquiryMessage } from './entities/inquiry-message.entity';
 import { Inquiry } from './entities/inquiry.entity';
-import { InquiryStatus } from './enums/inquiry-status.enum';
+import {
+  InquiryRoutingStatus,
+  InquiryStatus,
+} from './enums/inquiry-status.enum';
 
 const ALLOWED_STATUS_TRANSITIONS: Record<InquiryStatus, InquiryStatus[]> = {
   [InquiryStatus.NEW]: [InquiryStatus.READ, InquiryStatus.CLOSED],
@@ -37,6 +52,8 @@ export class InquiriesService {
     @InjectRepository(Property)
     private readonly propertiesRepository: Repository<Property>,
     private readonly dataSource: DataSource,
+    private readonly notifications: NotificationsService,
+    private readonly activity: ActivityService,
   ) {}
 
   async create(
@@ -47,7 +64,7 @@ export class InquiriesService {
     const property = await this.propertiesRepository.findOneBy({
       id: propertyId,
     });
-    if (!property) {
+    if (!property || property.moderationStatus !== ModerationStatus.PUBLISHED) {
       throw new NotFoundException({
         code: ErrorCode.NOT_FOUND,
         message: 'Property not found',
@@ -62,8 +79,20 @@ export class InquiriesService {
     });
 
     const saved = await this.inquiriesRepository.save(inquiry);
+    await this.notifications.notifyUser(property.agentId, {
+      type: 'inquiry',
+      title: 'New client inquiry',
+      body: `New inquiry about "${property.title}".`,
+      link: `/agent?tab=requests&focus=${saved.id}`,
+    });
+    await this.notifications.notifyRole(Role.ADMIN, {
+      type: 'inquiry',
+      title: 'New client request',
+      body: `New inquiry about "${property.title}".`,
+      link: `/admin?tab=client-reqs&focus=${saved.id}`,
+    });
     const reloaded = await this.findInquiryWithRelationsOrFail(saved.id);
-    return this.toResponseDto(reloaded);
+    return this.toResponseDto(reloaded, currentUser);
   }
 
   async findAll(
@@ -77,20 +106,30 @@ export class InquiriesService {
       .createQueryBuilder('inquiry')
       .withDeleted()
       .leftJoinAndSelect('inquiry.property', 'property')
-      .leftJoinAndSelect('inquiry.client', 'client');
+      .leftJoinAndSelect('inquiry.client', 'client')
+      .leftJoinAndSelect('inquiry.assignedAgent', 'assignedAgent');
 
     if (currentUser.role === Role.CLIENT) {
       qb.andWhere('inquiry.clientId = :clientId', {
         clientId: currentUser.id,
       });
     } else if (currentUser.role === Role.AGENT) {
-      qb.andWhere('property.agentId = :agentId', {
-        agentId: currentUser.id,
-      });
+      qb.andWhere(
+        '(property.agentId = :agentId OR inquiry.assignedAgentId = :agentId)',
+        { agentId: currentUser.id },
+      );
     }
 
     if (query.status !== undefined) {
       qb.andWhere('inquiry.status = :status', { status: query.status });
+    }
+    if (query.routingStatus !== undefined) {
+      qb.andWhere('inquiry.routingStatus = :routingStatus', {
+        routingStatus: query.routingStatus,
+      });
+    }
+    if (query.unassigned) {
+      qb.andWhere('inquiry.assignedAgentId IS NULL');
     }
 
     if (query.propertyId !== undefined) {
@@ -107,7 +146,7 @@ export class InquiriesService {
     const [items, total] = await qb.getManyAndCount();
 
     return {
-      data: items.map((item) => this.toResponseDto(item)),
+      data: items.map((item) => this.toResponseDto(item, currentUser)),
       meta: {
         page,
         limit,
@@ -123,7 +162,7 @@ export class InquiriesService {
   ): Promise<InquiryResponseDto> {
     const inquiry = await this.findInquiryWithRelationsOrFail(id);
     this.assertCanAccess(inquiry, currentUser);
-    return this.toResponseDto(inquiry);
+    return this.toResponseDto(inquiry, currentUser);
   }
 
   async findMessages(
@@ -198,6 +237,20 @@ export class InquiriesService {
       });
     }
 
+    const recipients =
+      currentUser.role === Role.CLIENT
+        ? [inquiry.assignedAgentId ?? inquiry.property?.agentId ?? 0]
+        : [inquiry.clientId];
+    await this.notifications.notifyUsers(recipients, {
+      type: 'inquiry',
+      title: 'New reply to an inquiry',
+      body: dto.message.slice(0, 80),
+      link:
+        currentUser.role === Role.CLIENT
+          ? `/agent?tab=requests&focus=${inquiryId}`
+          : `/account#inquiries`,
+    });
+
     return this.toMessageResponseDto(reloaded);
   }
 
@@ -221,7 +274,78 @@ export class InquiriesService {
     await this.inquiriesRepository.save(inquiry);
 
     const reloaded = await this.findInquiryWithRelationsOrFail(id);
-    return this.toResponseDto(reloaded);
+    return this.toResponseDto(reloaded, currentUser);
+  }
+
+  /**
+   * Request routing. Admin: assign an agent, set priority and status.
+   * Agent (listing owner or assignee): move the request through
+   * contacted -> tour_scheduled -> resolved.
+   */
+  async route(
+    id: number,
+    dto: RouteInquiryDto,
+    currentUser: RequestUser,
+  ): Promise<InquiryResponseDto> {
+    const inquiry = await this.findInquiryWithRelationsOrFail(id);
+    this.assertCanManage(inquiry, currentUser);
+
+    if (currentUser.role !== Role.ADMIN && (dto.assignedAgentId !== undefined || dto.priority !== undefined)) {
+      throw new ForbiddenException({
+        code: ErrorCode.FORBIDDEN,
+        message: 'Only an admin can assign requests or change priority',
+      });
+    }
+
+    if (dto.assignedAgentId !== undefined) {
+      if (dto.assignedAgentId === null) {
+        inquiry.assignedAgentId = null;
+      } else {
+        const agent = await this.dataSource.getRepository(User).findOne({
+          where: { id: dto.assignedAgentId },
+          relations: { role: true },
+        });
+        if (!agent || agent.role?.name !== Role.AGENT || agent.status !== UserStatus.ACTIVE) {
+          throw new BadRequestException({
+            code: ErrorCode.VALIDATION_ERROR,
+            message: 'Validation failed',
+            details: [{ field: 'assignedAgentId', message: 'Must be an active agent' }],
+          });
+        }
+        inquiry.assignedAgentId = agent.id;
+        if (inquiry.routingStatus === InquiryRoutingStatus.NEW) {
+          inquiry.routingStatus = InquiryRoutingStatus.ASSIGNED;
+        }
+      }
+    }
+    if (dto.priority !== undefined) {
+      inquiry.priority = dto.priority;
+    }
+    if (dto.routingStatus !== undefined) {
+      inquiry.routingStatus = dto.routingStatus;
+    }
+
+    const { property, client, assignedAgent, ...columns } = inquiry;
+    await this.inquiriesRepository.save(columns as Inquiry);
+
+    if (dto.assignedAgentId) {
+      await this.notifications.notifyUser(dto.assignedAgentId, {
+        type: 'inquiry',
+        title: 'Client request assigned to you',
+        body: `${client?.firstName ?? 'A client'} asked about "${property?.title ?? 'a listing'}".`,
+        link: `/agent?tab=requests&focus=${id}`,
+      });
+    }
+    await this.activity.log(
+      currentUser.id,
+      'inquiries',
+      'inquiry.routed',
+      `Request #${id} ${dto.assignedAgentId ? 'assigned' : 'updated'} (${inquiry.routingStatus})`,
+      `/admin?tab=client-reqs&focus=${id}`,
+    );
+
+    const reloaded = await this.findInquiryWithRelationsOrFail(id);
+    return this.toResponseDto(reloaded, currentUser);
   }
 
   async remove(id: number): Promise<void> {
@@ -250,7 +374,8 @@ export class InquiriesService {
 
     if (
       currentUser.role === Role.AGENT &&
-      inquiry.property?.agentId === currentUser.id
+      (inquiry.property?.agentId === currentUser.id ||
+        inquiry.assignedAgentId === currentUser.id)
     ) {
       return;
     }
@@ -268,7 +393,8 @@ export class InquiriesService {
 
     if (
       currentUser.role === Role.AGENT &&
-      inquiry.property?.agentId === currentUser.id
+      (inquiry.property?.agentId === currentUser.id ||
+        inquiry.assignedAgentId === currentUser.id)
     ) {
       return;
     }
@@ -285,6 +411,7 @@ export class InquiriesService {
       relations: {
         property: true,
         client: true,
+        assignedAgent: true,
       },
       withDeleted: true,
     });
@@ -299,14 +426,29 @@ export class InquiriesService {
     return inquiry;
   }
 
-  private toResponseDto(inquiry: Inquiry): InquiryResponseDto {
+  private toResponseDto(
+    inquiry: Inquiry,
+    viewer?: RequestUser,
+  ): InquiryResponseDto {
+    const staff = viewer !== undefined && viewer.role !== Role.CLIENT;
     return {
       id: inquiry.id,
       propertyId: inquiry.propertyId,
       clientId: inquiry.clientId,
       message: inquiry.message,
       status: inquiry.status,
+      priority: inquiry.priority,
+      routingStatus: inquiry.routingStatus,
+      assignedAgentId: inquiry.assignedAgentId,
+      assignedAgent: inquiry.assignedAgent
+        ? {
+            id: inquiry.assignedAgent.id,
+            name: `${inquiry.assignedAgent.firstName} ${inquiry.assignedAgent.lastName}`.trim(),
+          }
+        : null,
+      clientEmail: staff ? (inquiry.client?.email ?? null) : undefined,
       createdAt: inquiry.createdAt,
+      updatedAt: inquiry.updatedAt,
       property: inquiry.property
         ? {
             id: inquiry.property.id,
