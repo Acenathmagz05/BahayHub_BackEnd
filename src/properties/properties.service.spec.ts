@@ -1,3 +1,4 @@
+import { unitProviders } from '../../test/unit-providers';
 import {
   BadRequestException,
   ConflictException,
@@ -8,6 +9,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Amenity } from '../amenities/entities/amenity.entity';
+import { Development } from '../developments/entities/development.entity';
 import { ErrorCode, Role, UserStatus } from '../common';
 import { Favorite } from '../favorites/entities/favorite.entity';
 import { PropertyType } from '../property-types/entities/property-type.entity';
@@ -16,6 +18,7 @@ import { CreatePropertyDto } from './dto/create-property.dto';
 import { Address } from './entities/address.entity';
 import { Property } from './entities/property.entity';
 import {
+  ModerationStatus,
   ListingType,
   PropertySort,
   PropertyStatus,
@@ -35,6 +38,18 @@ function makeProperty(overrides: Partial<Property> = {}): Property {
     listingType: ListingType.SALE,
     status: PropertyStatus.AVAILABLE,
     isNewDevelopment: false,
+    slug: 'modern-house-in-libertad',
+    developmentId: null,
+    development: null,
+    turnoverStage: null,
+    hoaDuesPerSqm: null,
+    tagline: null,
+    badge: null,
+    moderationStatus: ModerationStatus.PUBLISHED,
+    moderationNote: null,
+    reviewedBy: null,
+    reviewedAt: null,
+    viewCount: 0,
     bedrooms: 3,
     bathrooms: 2,
     floorAreaSqm: 110,
@@ -50,7 +65,8 @@ function makeProperty(overrides: Partial<Property> = {}): Property {
     } as User,
     type: {
       id: 1,
-      name: 'House and Lot',
+      name: 'House & Lot',
+      key: 'house-lot',
     } as PropertyType,
     address: {
       id: 100,
@@ -109,6 +125,7 @@ describe('PropertiesService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        ...unitProviders(),
         PropertiesService,
         {
           provide: getRepositoryToken(Property),
@@ -146,9 +163,14 @@ describe('PropertiesService', () => {
           },
         },
         {
+          provide: getRepositoryToken(Development),
+          useValue: { existsBy: jest.fn().mockResolvedValue(true) },
+        },
+        {
           provide: DataSource,
           useValue: {
             transaction: transactionMock,
+            query: jest.fn().mockResolvedValue([{ held: false, mine: false }]),
           },
         },
       ],

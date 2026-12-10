@@ -5,8 +5,12 @@ import {
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { Response } from 'express';
 import { map, Observable } from 'rxjs';
+
+// Same key Nest uses in @Sse() (SSE_METADATA in @nestjs/common/constants).
+const SSE_METADATA_KEY = '__sse__';
 
 export interface PaginatedResult<T> {
   data: T;
@@ -36,10 +40,17 @@ function isPaginatedResult(value: unknown): value is PaginatedResult<unknown> {
 export class ResponseInterceptor<T>
   implements NestInterceptor<T, ApiSuccessResponse<T> | undefined>
 {
+  constructor(private readonly reflector: Reflector) {}
+
   intercept(
     context: ExecutionContext,
     next: CallHandler<T>,
   ): Observable<ApiSuccessResponse<T> | undefined> {
+    // Server-sent event streams emit their own MessageEvent objects.
+    if (this.reflector.get<boolean>(SSE_METADATA_KEY, context.getHandler())) {
+      return next.handle() as unknown as Observable<ApiSuccessResponse<T>>;
+    }
+
     const response = context.switchToHttp().getResponse<Response>();
 
     return next.handle().pipe(

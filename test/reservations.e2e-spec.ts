@@ -36,25 +36,15 @@ interface ReservationItem {
   id: number;
   propertyId: number;
   clientId: number;
+  appointmentId: number | null;
   status: string;
-  notes: string | null;
-  confirmedAt: string | null;
-  cancelledAt: string | null;
-  completedAt: string | null;
-  cancelReason: string | null;
-  property?: {
-    id: number;
-    title: string;
-    agentId: number;
-    listingType: string;
-    status: string;
-  };
-  client?: {
-    id: number;
-    firstName: string;
-    lastName: string;
-    phone: string | null;
-  };
+  note: string | null;
+  decidedBy: number | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  expiresAt: string;
+  property?: { id: number; title: string; agentId: number; status: string };
+  client?: { id: number; name: string; phone?: string | null };
 }
 
 interface LoginData {
@@ -167,7 +157,7 @@ describe('Reservations (e2e)', () => {
     `);
 
     await dataSource.query(
-      'TRUNCATE TABLE "reservations", "appointments", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE "reservations_logs", "appointments", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
     );
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -319,284 +309,175 @@ describe('Reservations (e2e)', () => {
     await app.close();
   }, 30_000);
 
+  const reserve = (propertyId: number, token: string, body: object = {}) =>
+    request(app.getHttpServer())
+      .post(`/api/properties/${propertyId}/reservations`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+
+  const decide = (id: number, token: string, body: object) =>
+    request(app.getHttpServer())
+      .patch(`/api/reservations/${id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+
+  const propertyStatus = async (id: number): Promise<string> => {
+    const rows = (await dataSource.query(
+      'SELECT "status" FROM "properties" WHERE "id" = $1',
+      [id],
+    )) as Array<{ status: string }>;
+    return rows[0].status;
+  };
+
   it('rejects reservation on non-existent or soft-deleted property with 404 NOT_FOUND', async () => {
-    const missingRes = await request(app.getHttpServer())
-      .post('/api/properties/999999/reservations')
-      .set('Authorization', `Bearer ${client1Token}`)
-      .send({})
-      .expect(404);
-    expect((missingRes.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.NOT_FOUND,
-    );
+    const missingRes = await reserve(999999, client1Token).expect(404);
+    expect((missingRes.body as ApiErrorBody).error.code).toBe(ErrorCode.NOT_FOUND);
 
-    const deletedRes = await request(app.getHttpServer())
-      .post(`/api/properties/${softDeletedPropertyId}/reservations`)
-      .set('Authorization', `Bearer ${client1Token}`)
-      .send({})
-      .expect(404);
-    expect((deletedRes.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.NOT_FOUND,
-    );
+    const deletedRes = await reserve(softDeletedPropertyId, client1Token).expect(404);
+    expect((deletedRes.body as ApiErrorBody).error.code).toBe(ErrorCode.NOT_FOUND);
   });
 
-  it('rejects reservation on non-available property with 409 PROPERTY_NOT_RESERVABLE', async () => {
-    const res = await request(app.getHttpServer())
-      .post(`/api/properties/${manualReservedPropertyId}/reservations`)
-      .set('Authorization', `Bearer ${client1Token}`)
-      .send({ notes: 'Please reserve' })
-      .expect(409);
-
-    expect((res.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.PROPERTY_NOT_RESERVABLE,
-    );
+  it('rejects reservation on a listing that is not available with 409 PROPERTY_NOT_RESERVABLE', async () => {
+    const res = await reserve(manualReservedPropertyId, client1Token).expect(409);
+    expect((res.body as ApiErrorBody).error.code).toBe(ErrorCode.PROPERTY_NOT_RESERVABLE);
   });
 
-  it('allows multiple clients to hold pending reservations, rejects duplicate active reservation, and validates payload', async () => {
-    const c1Create = await request(app.getHttpServer())
-      .post(`/api/properties/${salePropertyId}/reservations`)
-      .set('Authorization', `Bearer ${client1Token}`)
-      .send({ notes: 'Client 1 request' })
-      .expect(201);
-    const r1 = (c1Create.body as ApiSuccessBody<ReservationItem>).data;
-    expect(r1.status).toBe('pending');
+  it('only clients may request, rejects status/clientId in the body, and allows one pending request per client and listing', async () => {
+    await reserve(salePropertyId, agent1Token).expect(403);
 
-    const dupRes = await request(app.getHttpServer())
-      .post(`/api/properties/${salePropertyId}/reservations`)
-      .set('Authorization', `Bearer ${client1Token}`)
-      .send({ notes: 'Duplicate request' })
-      .expect(409);
-    expect((dupRes.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.RESERVATION_ALREADY_ACTIVE,
+    const injected = await reserve(salePropertyId, client1Token, {
+      status: 'confirmed',
+      clientId: 1,
+    }).expect(400);
+    expect((injected.body as ApiErrorBody).error.code).toBe(ErrorCode.VALIDATION_ERROR);
+
+    const first = await reserve(salePropertyId, client1Token, {
+      note: 'I would like to reserve this unit.',
+    }).expect(201);
+    const item = (first.body as ApiSuccessBody<ReservationItem>).data;
+    expect(item.status).toBe('pending');
+    expect(item.note).toBe('I would like to reserve this unit.');
+    const holdMs = new Date(item.expiresAt).getTime() - Date.now();
+    expect(holdMs).toBeGreaterThan(2.9 * 24 * 3600 * 1000);
+    expect(holdMs).toBeLessThan(3.1 * 24 * 3600 * 1000);
+
+    const duplicate = await reserve(salePropertyId, client1Token).expect(409);
+    expect((duplicate.body as ApiErrorBody).error.code).toBe(
+      ErrorCode.RESERVATION_ALREADY_PENDING,
     );
 
-    const c2Create = await request(app.getHttpServer())
-      .post(`/api/properties/${salePropertyId}/reservations`)
-      .set('Authorization', `Bearer ${client2Token}`)
-      .send({ notes: 'Client 2 request' })
-      .expect(201);
-    const r2 = (c2Create.body as ApiSuccessBody<ReservationItem>).data;
-    expect(r2.status).toBe('pending');
+    // Another client may also ask while the first request is pending
+    await reserve(salePropertyId, client2Token).expect(201);
+  });
 
-    // Client list is scoped to own reservations
-    const c1List = await request(app.getHttpServer())
+  it('scopes lists: client sees own, agent sees own listings, admin sees all', async () => {
+    const own = await request(app.getHttpServer())
       .get('/api/reservations')
       .set('Authorization', `Bearer ${client1Token}`)
       .expect(200);
-    const c1Items = (c1List.body as ApiSuccessBody<ReservationItem[]>).data;
-    expect(c1Items.every((item) => item.clientId === r1.clientId)).toBe(true);
-    expect(c1Items.some((item) => item.id === r2.id)).toBe(false);
+    const ownItems = (own.body as ApiSuccessBody<ReservationItem[]>).data;
+    expect(ownItems.length).toBeGreaterThan(0);
+    expect(ownItems.every((r) => r.client?.phone === undefined)).toBe(true);
 
-    // Client 1 cannot view or cancel Client 2's reservation (403)
-    await request(app.getHttpServer())
-      .get(`/api/reservations/${r2.id}`)
-      .set('Authorization', `Bearer ${client1Token}`)
-      .expect(403);
-
-    await request(app.getHttpServer())
-      .patch(`/api/reservations/${r2.id}`)
-      .set('Authorization', `Bearer ${client1Token}`)
-      .send({ status: 'cancelled' })
-      .expect(403);
-
-    // Validation error on invalid status
-    const badPatch = await request(app.getHttpServer())
-      .patch(`/api/reservations/${r1.id}`)
-      .set('Authorization', `Bearer ${agent1Token}`)
-      .send({ status: 'bogus' })
-      .expect(400);
-    expect((badPatch.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.VALIDATION_ERROR,
-    );
-
-    // Agent 2 cannot touch Agent 1's listing reservation (403)
-    await request(app.getHttpServer())
-      .patch(`/api/reservations/${r1.id}`)
+    const other = await request(app.getHttpServer())
+      .get('/api/reservations')
       .set('Authorization', `Bearer ${agent2Token}`)
-      .send({ status: 'confirmed' })
-      .expect(403);
+      .expect(200);
+    expect((other.body as ApiSuccessBody<ReservationItem[]>).data).toHaveLength(0);
+
+    const all = await request(app.getHttpServer())
+      .get('/api/reservations')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect((all.body as ApiSuccessBody<ReservationItem[]>).meta?.total).toBeGreaterThanOrEqual(2);
   });
 
-  it('handles confirm, property status guard (409 CONFLICT), cancel confirmed -> available, and manual reserved -> 409 PROPERTY_ALREADY_RESERVED', async () => {
-    const listRes = await request(app.getHttpServer())
+  it('confirm reserves the listing, decline and cancel follow the rules, final states cannot change', async () => {
+    const list = await request(app.getHttpServer())
       .get(`/api/reservations?propertyId=${salePropertyId}&status=pending`)
       .set('Authorization', `Bearer ${agent1Token}`)
       .expect(200);
-    const [r1, r2] = (listRes.body as ApiSuccessBody<ReservationItem[]>).data;
+    const [a, b] = (list.body as ApiSuccessBody<ReservationItem[]>).data;
 
-    // Confirm r2
-    const confirmRes = await request(app.getHttpServer())
-      .patch(`/api/reservations/${r2.id}`)
-      .set('Authorization', `Bearer ${agent1Token}`)
-      .send({ status: 'confirmed' })
-      .expect(200);
-    const confirmed = (confirmRes.body as ApiSuccessBody<ReservationItem>).data;
-    expect(confirmed.status).toBe('confirmed');
-    expect(confirmed.confirmedAt).not.toBeNull();
-    expect(confirmed.property?.status).toBe('reserved');
+    // client cannot confirm; another agent cannot decide
+    await decide(a.id, client1Token, { status: 'confirmed' }).expect(403);
+    await decide(a.id, agent2Token, { status: 'confirmed' }).expect(403);
 
-    // Confirming r1 while r2 is confirmed -> 409 PROPERTY_ALREADY_RESERVED
-    const secondConfirm = await request(app.getHttpServer())
-      .patch(`/api/reservations/${r1.id}`)
-      .set('Authorization', `Bearer ${agent1Token}`)
-      .send({ status: 'confirmed' })
-      .expect(409);
-    expect((secondConfirm.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.PROPERTY_ALREADY_RESERVED,
-    );
+    const confirmed = await decide(a.id, agent1Token, {
+      status: 'confirmed',
+      decisionNote: 'Held for 30 days',
+    }).expect(200);
+    const confirmedItem = (confirmed.body as ApiSuccessBody<ReservationItem>).data;
+    expect(confirmedItem.status).toBe('confirmed');
+    expect(confirmedItem.decidedBy).not.toBeNull();
+    expect(confirmedItem.decidedAt).not.toBeNull();
+    expect(await propertyStatus(salePropertyId)).toBe('reserved');
 
-    // PATCH /api/properties/:id/status while confirmed reservation exists -> 409 CONFLICT
-    const statusPatch = await request(app.getHttpServer())
-      .patch(`/api/properties/${salePropertyId}/status`)
-      .set('Authorization', `Bearer ${agent1Token}`)
-      .send({ status: 'available' })
-      .expect(409);
-    expect((statusPatch.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.CONFLICT,
-    );
+    // second confirmation on the same listing fails
+    const second = await decide(b.id, agent1Token, { status: 'confirmed' }).expect(409);
+    expect((second.body as ApiErrorBody).error.code).toBe(ErrorCode.PROPERTY_NOT_RESERVABLE);
 
-    // Client cannot cancel a confirmed reservation
-    const clientCancelConfirmed = await request(app.getHttpServer())
-      .patch(`/api/reservations/${r2.id}`)
-      .set('Authorization', `Bearer ${client1Token}`)
-      .send({ status: 'cancelled' })
-      .expect(409);
-    expect((clientCancelConfirmed.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.INVALID_STATUS_TRANSITION,
-    );
+    const declined = await decide(b.id, agent1Token, {
+      status: 'declined',
+      decisionNote: 'Already reserved',
+    }).expect(200);
+    expect((declined.body as ApiSuccessBody<ReservationItem>).data.status).toBe('declined');
 
-    // Agent cancels confirmed reservation -> property returns to available
-    const cancelConfirmed = await request(app.getHttpServer())
-      .patch(`/api/reservations/${r2.id}`)
-      .set('Authorization', `Bearer ${agent1Token}`)
-      .send({ status: 'cancelled', cancelReason: 'Buyer withdrew' })
-      .expect(200);
-    const cancelledData = (
-      cancelConfirmed.body as ApiSuccessBody<ReservationItem>
-    ).data;
-    expect(cancelledData.status).toBe('cancelled');
-    expect(cancelledData.cancelledAt).not.toBeNull();
-    expect(cancelledData.cancelReason).toBe('Buyer withdrew');
-    expect(cancelledData.property?.status).toBe('available');
+    const final = await decide(b.id, agent1Token, { status: 'confirmed' }).expect(409);
+    expect((final.body as ApiErrorBody).error.code).toBe(ErrorCode.INVALID_STATUS_TRANSITION);
 
-    // Final state transition out of cancelled -> 409 INVALID_STATUS_TRANSITION
-    const finalRes = await request(app.getHttpServer())
-      .patch(`/api/reservations/${r2.id}`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ status: 'confirmed' })
-      .expect(409);
-    expect((finalRes.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.INVALID_STATUS_TRANSITION,
-    );
+    // listing is held, so new requests are refused
+    const held = await reserve(salePropertyId, client2Token).expect(409);
+    expect((held.body as ApiErrorBody).error.code).toBe(ErrorCode.PROPERTY_NOT_RESERVABLE);
 
-    // Property manually reserved: create pending on agent2PropertyId, manually reserve it, then confirm -> 409 PROPERTY_ALREADY_RESERVED
-    const p2Create = await request(app.getHttpServer())
-      .post(`/api/properties/${agent2PropertyId}/reservations`)
-      .set('Authorization', `Bearer ${client1Token}`)
-      .send({})
-      .expect(201);
-    const p2ResId = (p2Create.body as ApiSuccessBody<ReservationItem>).data.id;
-
-    await request(app.getHttpServer())
-      .patch(`/api/properties/${agent2PropertyId}/status`)
-      .set('Authorization', `Bearer ${agent2Token}`)
-      .send({ status: 'reserved' })
-      .expect(200);
-
-    const manualConfirm = await request(app.getHttpServer())
-      .patch(`/api/reservations/${p2ResId}`)
-      .set('Authorization', `Bearer ${agent2Token}`)
-      .send({ status: 'confirmed' })
-      .expect(409);
-    expect((manualConfirm.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.PROPERTY_ALREADY_RESERVED,
-    );
-
-    // Client cancels own pending reservation
-    const clientCancel = await request(app.getHttpServer())
-      .patch(`/api/reservations/${p2ResId}`)
-      .set('Authorization', `Bearer ${client1Token}`)
-      .send({ status: 'cancelled', cancelReason: 'Found another place' })
-      .expect(200);
-    expect(
-      (clientCancel.body as ApiSuccessBody<ReservationItem>).data.status,
-    ).toBe('cancelled');
+    // cancelling the confirmed reservation releases the listing
+    await decide(a.id, agent1Token, { status: 'cancelled' }).expect(200);
+    expect(await propertyStatus(salePropertyId)).toBe('available');
   });
 
-  it('completes confirmed reservation, sets property to rented/sold, and auto-cancels other pending reservations', async () => {
-    const c1Create = await request(app.getHttpServer())
-      .post(`/api/properties/${rentPropertyId}/reservations`)
+  it('lets a client cancel own pending request', async () => {
+    const created = await reserve(rentPropertyId, client2Token).expect(201);
+    const id = (created.body as ApiSuccessBody<ReservationItem>).data.id;
+    await decide(id, client1Token, { status: 'cancelled' }).expect(403);
+    const cancelled = await decide(id, client2Token, { status: 'cancelled' }).expect(200);
+    expect((cancelled.body as ApiSuccessBody<ReservationItem>).data.status).toBe('cancelled');
+  });
+
+  it('expires pending requests lazily after expires_at', async () => {
+    const created = await reserve(agent2PropertyId, client1Token).expect(201);
+    const id = (created.body as ApiSuccessBody<ReservationItem>).data.id;
+    await dataSource.query(
+      `UPDATE "reservations_logs" SET "expires_at" = now() - interval '1 minute' WHERE "id" = $1`,
+      [id],
+    );
+
+    const res = await request(app.getHttpServer())
+      .get(`/api/reservations/${id}`)
       .set('Authorization', `Bearer ${client1Token}`)
-      .send({ notes: 'Renting this' })
-      .expect(201);
-    const r1Id = (c1Create.body as ApiSuccessBody<ReservationItem>).data.id;
-
-    const c2Create = await request(app.getHttpServer())
-      .post(`/api/properties/${rentPropertyId}/reservations`)
-      .set('Authorization', `Bearer ${client2Token}`)
-      .send({ notes: 'Also interested' })
-      .expect(201);
-    const r2Id = (c2Create.body as ApiSuccessBody<ReservationItem>).data.id;
-
-    // Confirm r1
-    await request(app.getHttpServer())
-      .patch(`/api/reservations/${r1Id}`)
-      .set('Authorization', `Bearer ${agent1Token}`)
-      .send({ status: 'confirmed' })
       .expect(200);
+    expect((res.body as ApiSuccessBody<ReservationItem>).data.status).toBe('expired');
 
-    // Complete r1 -> rent property becomes 'rented', r2 auto-cancelled
-    const completeRes = await request(app.getHttpServer())
-      .patch(`/api/reservations/${r1Id}`)
-      .set('Authorization', `Bearer ${agent1Token}`)
-      .send({ status: 'completed' })
-      .expect(200);
-    const completed = (completeRes.body as ApiSuccessBody<ReservationItem>).data;
-    expect(completed.status).toBe('completed');
-    expect(completed.completedAt).not.toBeNull();
-    expect(completed.property?.status).toBe('rented');
-
-    const r2Detail = await request(app.getHttpServer())
-      .get(`/api/reservations/${r2Id}`)
-      .set('Authorization', `Bearer ${agent1Token}`)
-      .expect(200);
-    const r2Data = (r2Detail.body as ApiSuccessBody<ReservationItem>).data;
-    expect(r2Data.status).toBe('cancelled');
-    expect(r2Data.cancelledAt).not.toBeNull();
-    expect(r2Data.cancelReason).toBe('Property no longer available');
+    // an expired request does not block a new one
+    await reserve(agent2PropertyId, client1Token).expect(201);
   });
 
   it('allows only one confirmed reservation when two confirms race concurrently', async () => {
-    const c1Create = await request(app.getHttpServer())
-      .post(`/api/properties/${racePropertyId}/reservations`)
-      .set('Authorization', `Bearer ${client1Token}`)
-      .send({ notes: 'Race test 1' })
-      .expect(201);
-    const rAId = (c1Create.body as ApiSuccessBody<ReservationItem>).data.id;
+    const r1 = await reserve(racePropertyId, client1Token).expect(201);
+    const r2 = await reserve(racePropertyId, client2Token).expect(201);
+    const id1 = (r1.body as ApiSuccessBody<ReservationItem>).data.id;
+    const id2 = (r2.body as ApiSuccessBody<ReservationItem>).data.id;
 
-    const c2Create = await request(app.getHttpServer())
-      .post(`/api/properties/${racePropertyId}/reservations`)
-      .set('Authorization', `Bearer ${client2Token}`)
-      .send({ notes: 'Race test 2' })
-      .expect(201);
-    const rBId = (c2Create.body as ApiSuccessBody<ReservationItem>).data.id;
-
-    const [resA, resB] = await Promise.all([
-      request(app.getHttpServer())
-        .patch(`/api/reservations/${rAId}`)
-        .set('Authorization', `Bearer ${agent1Token}`)
-        .send({ status: 'confirmed' }),
-      request(app.getHttpServer())
-        .patch(`/api/reservations/${rBId}`)
-        .set('Authorization', `Bearer ${agent1Token}`)
-        .send({ status: 'confirmed' }),
+    const [res1, res2] = await Promise.all([
+      decide(id1, agent1Token, { status: 'confirmed' }),
+      decide(id2, adminToken, { status: 'confirmed' }),
     ]);
-
-    const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+    const statuses = [res1.status, res2.status].sort();
     expect(statuses).toEqual([200, 409]);
 
-    const failedRes = resA.status === 409 ? resA : resB;
-    expect((failedRes.body as ApiErrorBody).error.code).toBe(
-      ErrorCode.PROPERTY_ALREADY_RESERVED,
-    );
+    const rows = (await dataSource.query(
+      `SELECT COUNT(*)::int AS "n" FROM "reservations_logs" WHERE "property_id" = $1 AND "status" = 'confirmed'`,
+      [racePropertyId],
+    )) as Array<{ n: number }>;
+    expect(rows[0].n).toBe(1);
   });
 });

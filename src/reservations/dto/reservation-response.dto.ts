@@ -6,88 +6,80 @@ export class ReservationPropertySummaryDto {
   @ApiProperty({ example: 1 })
   id!: number;
 
-  @ApiProperty({ example: 'Modern House in Libertad' })
+  @ApiProperty({ example: 'Uptown Butuan 2BR Condominium' })
   title!: string;
+
+  @ApiProperty({ example: 'uptown-butuan-2br-condominium' })
+  slug!: string;
 
   @ApiProperty({ example: 10 })
   agentId!: number;
 
-  @ApiProperty({ enum: ListingType, example: ListingType.SALE })
+  @ApiProperty({ enum: ListingType })
   listingType!: ListingType;
 
-  @ApiProperty({ enum: PropertyStatus, example: PropertyStatus.AVAILABLE })
+  @ApiProperty({ enum: PropertyStatus })
   status!: PropertyStatus;
+
+  @ApiProperty({ example: 3850000 })
+  price!: number;
 }
 
-export class ReservationClientSummaryDto {
+export class ReservationPersonSummaryDto {
   @ApiProperty({ example: 25 })
   id!: number;
 
-  @ApiProperty({ example: 'Juan' })
-  firstName!: string;
+  @ApiProperty({ example: 'Maria Santos' })
+  name!: string;
 
-  @ApiProperty({ example: 'Dela Cruz' })
-  lastName!: string;
-
-  @ApiPropertyOptional({ example: '09171234567', nullable: true })
-  phone!: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Client phone: shown to the listing agent and admins only',
+  })
+  phone?: string | null;
 }
 
 export class ReservationResponseDto {
-  @ApiProperty({ example: 1 })
+  @ApiProperty({ example: 31 })
   id!: number;
 
-  @ApiProperty({ example: 1 })
+  @ApiProperty({ example: 101 })
   propertyId!: number;
 
   @ApiProperty({ example: 25 })
   clientId!: number;
 
-  @ApiProperty({
-    enum: ReservationStatus,
-    example: ReservationStatus.PENDING,
-  })
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  appointmentId!: number | null;
+
+  @ApiProperty({ enum: ReservationStatus, example: ReservationStatus.PENDING })
   status!: ReservationStatus;
 
-  @ApiPropertyOptional({
-    example: 'Interested in reserving this property.',
-    nullable: true,
-  })
-  notes!: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  note!: string | null;
 
-  @ApiPropertyOptional({
-    example: '2026-11-29T08:00:00.000Z',
-    nullable: true,
-  })
-  confirmedAt!: Date | null;
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  decidedBy!: number | null;
 
-  @ApiPropertyOptional({
-    example: null,
-    nullable: true,
-  })
-  cancelledAt!: Date | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  decidedAt!: Date | null;
 
-  @ApiPropertyOptional({
-    example: null,
-    nullable: true,
-  })
-  completedAt!: Date | null;
+  @ApiPropertyOptional({ type: String, nullable: true })
+  decisionNote!: string | null;
 
-  @ApiPropertyOptional({
-    example: null,
-    nullable: true,
-  })
-  cancelReason!: string | null;
+  @ApiProperty({ example: '2026-12-04T03:10:00.000Z' })
+  expiresAt!: Date;
 
-  @ApiProperty({ example: '2026-11-29T08:00:00.000Z' })
+  @ApiProperty()
   createdAt!: Date;
 
-  @ApiProperty({ example: '2026-11-29T08:00:00.000Z' })
+  @ApiProperty()
   updatedAt!: Date;
 
   @ApiPropertyOptional({ type: ReservationPropertySummaryDto })
   property?: ReservationPropertySummaryDto;
 
-  @ApiPropertyOptional({ type: ReservationClientSummaryDto })
-  client?: ReservationClientSummaryDto;
+  @ApiPropertyOptional({ type: ReservationPersonSummaryDto })
+  client?: ReservationPersonSummaryDto;
 }

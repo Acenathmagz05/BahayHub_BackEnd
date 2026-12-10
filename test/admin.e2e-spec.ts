@@ -129,7 +129,7 @@ describe('Admin (e2e)', () => {
     `);
 
     await dataSource.query(
-      'TRUNCATE TABLE "reservations", "appointments", "inquiry_messages", "inquiries", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE "reservations_logs", "appointments", "inquiry_messages", "inquiries", "favorites", "property_amenities", "properties", "addresses", "amenities", "property_types", "refresh_tokens", "users" RESTART IDENTITY CASCADE',
     );
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -254,12 +254,12 @@ describe('Admin (e2e)', () => {
 
     await dataSource.query(
       `
-      INSERT INTO "reservations" ("property_id", "client_id", "status", "confirmed_at", "cancelled_at")
+      INSERT INTO "reservations_logs" ("property_id", "client_id", "status", "decided_by", "decided_at", "expires_at")
       VALUES
-        ($1, $3, 'pending', NULL, NULL),
-        ($1, $4, 'pending', NULL, NULL),
-        ($2, $3, 'confirmed', NOW(), NULL),
-        ($5, $4, 'cancelled', NULL, NOW())
+        ($1, $3, 'pending', NULL, NULL, NOW() + interval '3 days'),
+        ($1, $4, 'pending', NULL, NULL, NOW() + interval '3 days'),
+        ($2, $3, 'confirmed', (SELECT "agent_id" FROM "properties" WHERE "id" = $2), NOW(), NOW() + interval '3 days'),
+        ($5, $4, 'cancelled', NULL, NULL, NOW() + interval '3 days')
       `,
       [availableProp1Id, reservedPropId, client1Id, client2Id, availableProp2Id],
     );
@@ -369,8 +369,9 @@ describe('Admin (e2e)', () => {
         byStatus: {
           pending: 2,
           confirmed: 1,
+          declined: 0,
           cancelled: 1,
-          completed: 0,
+          expired: 0,
         },
       },
     });
@@ -379,6 +380,6 @@ describe('Admin (e2e)', () => {
     expect(typeof body.data.properties.byStatus.rented).toBe('number');
     expect(typeof body.data.inquiries.byStatus.read).toBe('number');
     expect(typeof body.data.appointments.byStatus.cancelled).toBe('number');
-    expect(typeof body.data.reservations.byStatus.completed).toBe('number');
+    expect(typeof body.data.reservations.byStatus.expired).toBe('number');
   });
 });

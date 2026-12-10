@@ -1,0 +1,469 @@
+// BahayHub database, generated from the migrated PostgreSQL schema (all migrations applied).
+// Paste into https://dbdiagram.io. Tables marked [new] or [changed] were added or altered for the front-end.
+
+Enum deal_type {
+  sale
+  rent
+}
+
+Enum document_status {
+  pending
+  approved
+  rejected
+}
+
+Enum inquiry_status {
+  new
+  read
+  replied
+  closed
+}
+
+Enum listing_moderation_status {
+  draft
+  awaiting_review
+  published
+  needs_revision
+  rejected
+}
+
+Enum listing_type {
+  sale
+  rent
+}
+
+Enum offer_status {
+  pending
+  countered
+  accepted
+  declined
+  withdrawn
+}
+
+Enum payment_record_status {
+  pending
+  paid
+  refunded
+}
+
+Enum property_status {
+  available
+  reserved
+  sold
+  rented
+}
+
+Enum reservation_status {
+  pending
+  confirmed
+  declined
+  cancelled
+  expired
+}
+
+Enum review_status {
+  pending_review
+  verified
+  rejected
+}
+
+Enum turnover_stage {
+  pre_selling
+  ready_for_occupancy
+  resale
+}
+
+Enum user_status {
+  active
+  pending
+  inactive
+  suspended
+}
+
+Table activity_logs {  // [new]
+  id bigint [pk]
+  actor_id bigint
+  category varchar(20) [not null]
+  action varchar(60) [not null]
+  message varchar(255) [not null]
+  link varchar(255)
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table addresses {  // [changed]
+  id bigint [pk]
+  street varchar(255) [not null]
+  barangay varchar(100)
+  city varchar(100) [not null, default: `'Butuan City'::character varying`]
+  province varchar(100) [not null, default: `'Agusan del Norte'::character varying`]
+  postal_code varchar(20) [not null, default: `'8600'::character varying`]
+  country varchar(100) [not null, default: `'Philippines'::character varying`]
+  locality varchar(100)
+  latitude numeric(9,6)
+  longitude numeric(9,6)
+}
+
+Table agent_credentials {  // [new]
+  id bigint [pk]
+  user_id bigint [unique, not null]
+  prc_license_no varchar(30) [unique, not null]
+  license_type varchar(30) [not null]
+  expiry_date date [not null]
+  years_experience smallint [not null, default: `0`]
+  areas_served varchar(255) [not null]
+  supervising_broker varchar(120)
+  tin varchar(12)
+  status review_status [not null, default: `'pending_review'::review_status`]
+  rejection_reason varchar(255)
+  reviewed_by bigint
+  reviewed_at timestamptz
+  consent_at timestamptz [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table agent_documents {  // [new]
+  id bigint [pk]
+  credential_id bigint [not null]
+  kind varchar(20) [not null]
+  file_public_id varchar(255) [not null]
+  file_name varchar(255) [not null]
+  mime_type varchar(60) [not null]
+  size_bytes integer [not null]
+  status document_status [not null, default: `'pending'::document_status`]
+  rejection_reason varchar(255)
+  reviewed_by bigint
+  reviewed_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table agent_reviews {  // [new]
+  id bigint [pk]
+  agent_id bigint [not null]
+  author_id bigint
+  author_label varchar(40) [not null]
+  rating smallint [not null]
+  body varchar(1000) [not null]
+  deal_label varchar(60)
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  Note: '''Partial unique indexes:
+  btree (agent_id, author_id) WHERE (author_id IS NOT NULL)'''
+}
+
+Table amenities {
+  id bigint [pk]
+  name varchar(50) [unique, not null]
+  icon varchar(50)
+}
+
+Table appointment_status {
+  id bigint [pk]
+  name varchar(50) [unique, not null]
+  label varchar(100) [not null]
+  description text
+  is_final boolean [not null, default: `false`]
+  sort_order integer [not null]
+}
+
+Table appointments {
+  id bigint [pk]
+  property_id bigint [not null]
+  client_id bigint [not null]
+  status_id bigint [not null, default: `1`]
+  scheduled_at timestamptz [not null]
+  notes text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  Note: '''Partial unique indexes:
+  btree (property_id, scheduled_at) WHERE (status_id = ANY (ARRAY[(1)::bigint, (2)::bigint]))'''
+}
+
+Table buyer_id_checks {  // [new]
+  id bigint [pk]
+  user_id bigint [unique, not null]
+  phone varchar(20) [not null]
+  id_type varchar(40) [not null]
+  id_last4 varchar(4) [not null]
+  file_public_id varchar(255)
+  file_name varchar(255)
+  mime_type varchar(60)
+  size_bytes integer
+  status review_status [not null, default: `'pending_review'::review_status`]
+  rejection_reason varchar(255)
+  reviewed_by bigint
+  reviewed_at timestamptz
+  consent_at timestamptz [not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table conversations {  // [new]
+  id bigint [pk]
+  user_a_id bigint [not null]
+  user_b_id bigint [not null]
+  property_id bigint
+  topic varchar(60) [not null, default: `'Conversation'::character varying`]
+  last_message_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table developments {  // [new]
+  id bigint [pk]
+  slug varchar(160) [unique, not null]
+  name varchar(150) [unique, not null]
+  developer_name varchar(150) [not null]
+  project_type varchar(60) [not null]
+  stage turnover_stage [not null]
+  price_from numeric(14,2)
+  units_total integer [not null]
+  phase_label varchar(50)
+  completion_label varchar(30)
+  highlights varchar(500)
+  description varchar(1000)
+  image_url varchar(500)
+  featured boolean [not null, default: `false`]
+  address_id bigint [unique, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table favorites {
+  user_id bigint [pk]
+  property_id bigint [pk]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table inquiries {  // [changed]
+  id bigint [pk]
+  property_id bigint [not null]
+  client_id bigint [not null]
+  message text [not null]
+  status inquiry_status [not null, default: `'new'::inquiry_status`]
+  created_at timestamptz [not null, default: `now()`]
+  assigned_agent_id bigint
+  priority varchar(10) [not null, default: `'normal'::character varying`]
+  routing_status varchar(20) [not null, default: `'new'::character varying`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table inquiry_messages {
+  id bigint [pk]
+  inquiry_id bigint [not null]
+  sender_id bigint [not null]
+  message text [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table messages {  // [new]
+  id bigint [pk]
+  conversation_id bigint [not null]
+  sender_id bigint [not null]
+  body varchar(500) [not null]
+  read_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table notifications {  // [new]
+  id bigint [pk]
+  user_id bigint [not null]
+  type varchar(30) [not null]
+  title varchar(120) [not null]
+  body varchar(255) [not null, default: `''::character varying`]
+  link varchar(255)
+  read_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table offers {  // [new]
+  id bigint [pk]
+  property_id bigint [not null]
+  buyer_id bigint [not null]
+  offered_amount numeric(14,2) [not null]
+  counter_amount numeric(14,2)
+  terms varchar(500)
+  deposit_note varchar(120)
+  agent_note varchar(255)
+  status offer_status [not null, default: `'pending'::offer_status`]
+  decided_by bigint
+  decided_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  Note: '''Partial unique indexes:
+  btree (buyer_id, property_id) WHERE (status = ANY (ARRAY['pending'::offer_status, 'countered'::offer_status]))'''
+}
+
+Table payment_records {  // [new]
+  id bigint [pk]
+  reference varchar(12) [unique, not null]
+  record_date date [not null]
+  deal_type deal_type [not null]
+  client_name varchar(120) [not null]
+  property_id bigint
+  property_title varchar(150) [not null]
+  location varchar(120) [not null]
+  agent_id bigint [not null]
+  amount numeric(14,2) [not null]
+  monthly_rent numeric(14,2)
+  lease_months smallint
+  commission numeric(14,2) [not null]
+  status payment_record_status [not null, default: `'pending'::payment_record_status`]
+  notes varchar(255)
+  is_demo boolean [not null, default: `true`]
+  recorded_by bigint
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+Table properties {  // [changed]
+  id bigint [pk]
+  agent_id bigint [not null]
+  type_id bigint [not null]
+  address_id bigint [unique, not null]
+  title varchar(150) [not null]
+  description text [not null]
+  price numeric(14,2) [not null]
+  reservation_fee numeric(14,2)
+  listing_type listing_type [not null]
+  status property_status [not null, default: `'available'::property_status`]
+  is_new_development boolean [not null, default: `false`]
+  bedrooms integer [not null, default: `0`]
+  bathrooms numeric(3,1) [not null, default: `0`]
+  floor_area_sqm numeric(10,2)
+  lot_area_sqm numeric(10,2)
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+  slug varchar(160) [unique]
+  development_id bigint
+  turnover_stage turnover_stage
+  hoa_dues_per_sqm numeric(8,2)
+  tagline varchar(60)
+  badge varchar(60)
+  moderation_status listing_moderation_status [not null, default: `'published'::listing_moderation_status`]
+  moderation_note varchar(500)
+  reviewed_by bigint
+  reviewed_at timestamptz
+  view_count integer [not null, default: `0`]
+}
+
+Table property_amenities {
+  property_id bigint [pk]
+  amenity_id bigint [pk]
+}
+
+Table property_images {
+  id bigint [pk]
+  property_id bigint [not null]
+  image_url varchar(500) [not null]
+  caption varchar(150)
+  is_primary boolean [not null, default: `false`]
+  sort_order integer [not null, default: `0`]
+  Note: '''Partial unique indexes:
+  btree (property_id) WHERE (is_primary = true)'''
+}
+
+Table property_types {  // [changed]
+  id bigint [pk]
+  name varchar(50) [unique, not null]
+  key varchar(30) [unique]
+}
+
+Table refresh_tokens {
+  id bigint [pk]
+  user_id bigint [not null]
+  jti uuid [unique, not null]
+  expires_at timestamptz [not null]
+  revoked_at timestamptz
+  replaced_by_jti uuid
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table reservations_logs {  // [changed]
+  id bigint [pk]
+  property_id bigint [not null]
+  client_id bigint [not null]
+  status reservation_status [not null, default: `'pending'::reservation_status`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  appointment_id bigint
+  note varchar(500)
+  decided_by bigint
+  decided_at timestamptz
+  decision_note varchar(255)
+  expires_at timestamptz [not null]
+  Note: '''Partial unique indexes:
+  btree (property_id) WHERE (status = 'confirmed'::reservation_status)
+  btree (client_id, property_id) WHERE (status = 'pending'::reservation_status)'''
+}
+
+Table roles {
+  id bigint [pk]
+  name varchar(50) [unique, not null]
+  description varchar(255)
+}
+
+Table users {  // [changed]
+  id bigint [pk]
+  role_id bigint [not null]
+  first_name varchar(60) [not null]
+  last_name varchar(60) [not null]
+  email varchar(150) [unique, not null]
+  password_hash varchar(255) [not null]
+  phone varchar(20)
+  status user_status [not null, default: `'active'::user_status`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+  verified_at timestamptz
+  photo_url varchar(500)
+  title varchar(100)
+  about varchar(1000)
+}
+
+Ref: activity_logs.actor_id > users.id [delete: set null]
+Ref: agent_credentials.reviewed_by > users.id [delete: set null]
+Ref: agent_credentials.user_id > users.id [delete: cascade]
+Ref: agent_documents.credential_id > agent_credentials.id [delete: cascade]
+Ref: agent_documents.reviewed_by > users.id [delete: set null]
+Ref: agent_reviews.agent_id > users.id [delete: cascade]
+Ref: agent_reviews.author_id > users.id [delete: set null]
+Ref: appointments.client_id > users.id [delete: restrict]
+Ref: appointments.property_id > properties.id [delete: restrict]
+Ref: appointments.status_id > appointment_status.id [delete: restrict]
+Ref: buyer_id_checks.reviewed_by > users.id [delete: set null]
+Ref: buyer_id_checks.user_id > users.id [delete: cascade]
+Ref: conversations.property_id > properties.id [delete: set null]
+Ref: conversations.user_a_id > users.id [delete: cascade]
+Ref: conversations.user_b_id > users.id [delete: cascade]
+Ref: developments.address_id > addresses.id [delete: restrict]
+Ref: favorites.property_id > properties.id [delete: cascade]
+Ref: favorites.user_id > users.id [delete: cascade]
+Ref: inquiries.assigned_agent_id > users.id [delete: set null]
+Ref: inquiries.client_id > users.id [delete: restrict]
+Ref: inquiries.property_id > properties.id [delete: restrict]
+Ref: inquiry_messages.inquiry_id > inquiries.id [delete: cascade]
+Ref: inquiry_messages.sender_id > users.id [delete: restrict]
+Ref: messages.conversation_id > conversations.id [delete: cascade]
+Ref: messages.sender_id > users.id [delete: cascade]
+Ref: notifications.user_id > users.id [delete: cascade]
+Ref: offers.buyer_id > users.id [delete: restrict]
+Ref: offers.decided_by > users.id [delete: set null]
+Ref: offers.property_id > properties.id [delete: restrict]
+Ref: payment_records.agent_id > users.id [delete: restrict]
+Ref: payment_records.property_id > properties.id [delete: set null]
+Ref: payment_records.recorded_by > users.id [delete: set null]
+Ref: properties.address_id > addresses.id [delete: restrict]
+Ref: properties.agent_id > users.id [delete: restrict]
+Ref: properties.development_id > developments.id [delete: restrict]
+Ref: properties.reviewed_by > users.id [delete: set null]
+Ref: properties.type_id > property_types.id [delete: restrict]
+Ref: property_amenities.amenity_id > amenities.id [delete: cascade]
+Ref: property_amenities.property_id > properties.id [delete: cascade]
+Ref: property_images.property_id > properties.id [delete: cascade]
+Ref: refresh_tokens.user_id > users.id [delete: cascade]
+Ref: reservations_logs.appointment_id > appointments.id [delete: restrict]
+Ref: reservations_logs.client_id > users.id [delete: restrict]
+Ref: reservations_logs.decided_by > users.id [delete: restrict]
+Ref: reservations_logs.property_id > properties.id [delete: restrict]
+Ref: users.role_id > roles.id [delete: restrict]

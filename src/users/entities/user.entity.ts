@@ -60,6 +60,19 @@ export class User {
   })
   status!: UserStatus;
 
+  /** Set by an admin after checking the PRC license; drives agent.prcVerified. */
+  @Column({ name: 'verified_at', type: 'timestamptz', nullable: true })
+  verifiedAt!: Date | null;
+
+  @Column({ name: 'photo_url', type: 'varchar', length: 500, nullable: true })
+  photoUrl!: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  title!: string | null;
+
+  @Column({ type: 'varchar', length: 1000, nullable: true })
+  about!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

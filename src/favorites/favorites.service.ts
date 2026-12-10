@@ -37,6 +37,7 @@ export class FavoritesService {
       .leftJoinAndSelect('property.address', 'address')
       .leftJoinAndSelect('property.type', 'type')
       .leftJoinAndSelect('property.agent', 'agent')
+      .leftJoinAndSelect('property.development', 'development')
       .leftJoinAndSelect('property.amenities', 'amenities')
       .leftJoinAndSelect('property.images', 'images')
       .where('favorite.userId = :userId', { userId: currentUser.id })
@@ -50,7 +51,11 @@ export class FavoritesService {
 
     return {
       data: items.map((favorite) =>
-        this.propertiesService.toResponseDto(favorite.property, true, true),
+        this.propertiesService.toResponseDto(favorite.property, {
+          isFavorite: true,
+          includeAgentPhone: true,
+          includeOwnerFields: false,
+        }),
       ),
       meta: {
         page,

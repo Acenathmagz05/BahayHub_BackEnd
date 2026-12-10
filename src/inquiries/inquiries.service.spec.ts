@@ -1,3 +1,4 @@
+import { unitProviders } from '../../test/unit-providers';
 import {
   ConflictException,
   ForbiddenException,
@@ -11,7 +12,11 @@ import { Property } from '../properties/entities/property.entity';
 import { User } from '../users/entities/user.entity';
 import { InquiryMessage } from './entities/inquiry-message.entity';
 import { Inquiry } from './entities/inquiry.entity';
-import { InquiryStatus } from './enums/inquiry-status.enum';
+import {
+  InquiryPriority,
+  InquiryRoutingStatus,
+  InquiryStatus,
+} from './enums/inquiry-status.enum';
 import { InquiriesService } from './inquiries.service';
 
 function makeInquiry(overrides: Partial<Inquiry> = {}): Inquiry {
@@ -21,7 +26,12 @@ function makeInquiry(overrides: Partial<Inquiry> = {}): Inquiry {
     clientId: 20,
     message: 'Is this property still available for viewing?',
     status: InquiryStatus.NEW,
+    assignedAgentId: null,
+    assignedAgent: null,
+    priority: InquiryPriority.NORMAL,
+    routingStatus: InquiryRoutingStatus.NEW,
     createdAt: new Date('2026-11-29T00:00:00.000Z'),
+    updatedAt: new Date('2026-11-29T00:00:00.000Z'),
     property: {
       id: 10,
       title: 'Modern House in Libertad',
@@ -114,6 +124,7 @@ describe('InquiriesService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        ...unitProviders(),
         InquiriesService,
         {
           provide: getRepositoryToken(Inquiry),

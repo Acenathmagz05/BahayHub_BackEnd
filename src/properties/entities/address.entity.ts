@@ -16,6 +16,10 @@ export class Address {
   @Column({ type: 'varchar', length: 100, nullable: true })
   barangay!: string | null;
 
+  /** Display location shown on cards and used by the Location filter. */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  locality!: string | null;
+
   @Column({ type: 'varchar', length: 100, default: 'Butuan City' })
   city!: string;
 
@@ -27,4 +31,23 @@ export class Address {
 
   @Column({ type: 'varchar', length: 100, default: 'Philippines' })
   country!: string;
+
+  /** Optional map pin (both set or both null). */
+  @Column({
+    type: 'numeric',
+    precision: 9,
+    scale: 6,
+    nullable: true,
+    transformer: bigintTransformer,
+  })
+  latitude!: number | null;
+
+  @Column({
+    type: 'numeric',
+    precision: 9,
+    scale: 6,
+    nullable: true,
+    transformer: bigintTransformer,
+  })
+  longitude!: number | null;
 }

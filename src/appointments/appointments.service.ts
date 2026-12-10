@@ -18,6 +18,8 @@ import {
   RequestUser,
   Role,
 } from '../common';
+import { ActivityService } from '../activity/activity.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Property } from '../properties/entities/property.entity';
 import { AppointmentResponseDto } from './dto/appointment-response.dto';
 import { CreateAppointmentDto } from './dto/create-appointment.dto';
@@ -53,7 +55,55 @@ export class AppointmentsService {
     private readonly appointmentsRepository: Repository<Appointment>,
     @InjectRepository(Property)
     private readonly propertiesRepository: Repository<Property>,
+    private readonly notifications: NotificationsService,
+    private readonly activity: ActivityService,
   ) {}
+
+  /**
+   * Free 30-minute viewing slots (08:00-17:30 Asia/Manila) for one day, for
+   * the "Request a viewing" time picker. Booked (pending or confirmed) and
+   * past slots are marked unavailable.
+   */
+  async availableSlots(
+    propertyId: number,
+    date: string,
+  ): Promise<Array<{ scheduledAt: string; time: string; available: boolean }>> {
+    const property = await this.propertiesRepository.findOneBy({ id: propertyId });
+    if (!property) {
+      throw new NotFoundException({
+        code: ErrorCode.NOT_FOUND,
+        message: 'Property not found',
+      });
+    }
+    const dayStart = new Date(`${date}T08:00:00+08:00`);
+    const dayEnd = new Date(`${date}T18:00:00+08:00`);
+    const booked = (await this.appointmentsRepository.query(
+      `SELECT "scheduled_at" FROM "appointments"
+        WHERE "property_id" = $1 AND "status_id" IN ($2, $3)
+          AND "scheduled_at" >= $4 AND "scheduled_at" < $5`,
+      [
+        propertyId,
+        APPOINTMENT_STATUS_IDS.pending,
+        APPOINTMENT_STATUS_IDS.confirmed,
+        dayStart,
+        dayEnd,
+      ],
+    )) as Array<{ scheduled_at: Date }>;
+    const taken = new Set(booked.map((row) => new Date(row.scheduled_at).getTime()));
+    const now = Date.now();
+    const slots: Array<{ scheduledAt: string; time: string; available: boolean }> = [];
+    for (let minutes = 8 * 60; minutes < 18 * 60; minutes += 30) {
+      const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
+      const mm = String(minutes % 60).padStart(2, '0');
+      const at = new Date(`${date}T${hh}:${mm}:00+08:00`);
+      slots.push({
+        scheduledAt: at.toISOString(),
+        time: `${hh}:${mm}`,
+        available: at.getTime() > now && !taken.has(at.getTime()),
+      });
+    }
+    return slots;
+  }
 
   async create(
     propertyId: number,
@@ -82,6 +132,19 @@ export class AppointmentsService {
     });
 
     const saved = await this.saveWithConflictHandling(appointment);
+    await this.notifications.notifyUser(property.agentId, {
+      type: 'appointment',
+      title: 'Viewing requested',
+      body: `A client asked to view "${property.title}".`,
+      link: `/agent?tab=appointments&focus=${saved.id}`,
+    });
+    await this.activity.log(
+      currentUser.id,
+      'appointments',
+      'appointment.requested',
+      `Viewing requested for "${property.title}"`,
+      `/admin?tab=appts-offers&appointment=${saved.id}`,
+    );
     const reloaded = await this.findAppointmentWithRelationsOrFail(saved.id);
     return this.toResponseDto(reloaded);
   }
@@ -196,6 +259,22 @@ export class AppointmentsService {
 
     const saved = await this.saveWithConflictHandling(appointment);
     const reloaded = await this.findAppointmentWithRelationsOrFail(saved.id);
+
+    if (dto.status !== undefined && dto.status !== currentStatusName) {
+      const recipient =
+        currentUser.role === Role.CLIENT
+          ? (reloaded.property?.agentId ?? 0)
+          : reloaded.clientId;
+      await this.notifications.notifyUser(recipient, {
+        type: 'appointment',
+        title: `Viewing ${dto.status}`,
+        body: `Viewing for "${reloaded.property?.title ?? 'a listing'}" is now ${dto.status}.`,
+        link:
+          currentUser.role === Role.CLIENT
+            ? `/agent?tab=appointments&focus=${id}`
+            : '/account#viewings',
+      });
+    }
     return this.toResponseDto(reloaded);
   }
 

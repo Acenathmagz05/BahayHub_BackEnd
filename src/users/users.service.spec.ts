@@ -1,3 +1,4 @@
+import { unitProviders } from '../../test/unit-providers';
 import {
   BadRequestException,
   ConflictException,
@@ -58,6 +59,10 @@ describe('UsersService', () => {
       passwordHash: fixturePasswordHash,
       phone: '09171234567',
       status: UserStatus.ACTIVE,
+      verifiedAt: null,
+      photoUrl: null,
+      title: null,
+      about: null,
       createdAt: new Date('2026-11-29T00:00:00.000Z'),
       updatedAt: new Date('2026-11-29T00:00:00.000Z'),
       deletedAt: null,
@@ -131,6 +136,7 @@ describe('UsersService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        ...unitProviders(),
         UsersService,
         {
           provide: getRepositoryToken(User),

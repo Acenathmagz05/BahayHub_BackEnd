@@ -18,7 +18,13 @@ import { bigintTransformer } from '../../common';
 import { PropertyImage } from '../../property-images/entities/property-image.entity';
 import { PropertyType } from '../../property-types/entities/property-type.entity';
 import { User } from '../../users/entities/user.entity';
-import { ListingType, PropertyStatus } from '../enums/property.enum';
+import { Development } from '../../developments/entities/development.entity';
+import {
+  ListingType,
+  ModerationStatus,
+  PropertyStatus,
+  TurnoverStage,
+} from '../enums/property.enum';
 import { Address } from './address.entity';
 
 @Entity({ name: 'properties' })
@@ -67,6 +73,80 @@ export class Property {
   @Column({ type: 'varchar', length: 150 })
   title!: string;
 
+  /** URL key used by /property/:slug on the front-end. */
+  @Column({ type: 'varchar', length: 160, unique: true, nullable: true })
+  slug!: string | null;
+
+  @Column({
+    name: 'development_id',
+    type: 'bigint',
+    nullable: true,
+    transformer: bigintTransformer,
+  })
+  developmentId!: number | null;
+
+  @ManyToOne(() => Development, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn({ name: 'development_id' })
+  development!: Development | null;
+
+  @Column({
+    name: 'turnover_stage',
+    type: 'enum',
+    enum: TurnoverStage,
+    enumName: 'turnover_stage',
+    nullable: true,
+  })
+  turnoverStage!: TurnoverStage | null;
+
+  @Column({
+    name: 'hoa_dues_per_sqm',
+    type: 'numeric',
+    precision: 8,
+    scale: 2,
+    nullable: true,
+    transformer: bigintTransformer,
+  })
+  hoaDuesPerSqm!: number | null;
+
+  /** Short card sub-label, e.g. "Corner Unit", "Min 2 Years", "Ground Floor". */
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  tagline!: string | null;
+
+  /** Photo badge, e.g. "Furnished", "Includes 1 Parking", "Commercial". */
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  badge!: string | null;
+
+  @Column({
+    name: 'moderation_status',
+    type: 'enum',
+    enum: ModerationStatus,
+    enumName: 'listing_moderation_status',
+    default: ModerationStatus.PUBLISHED,
+  })
+  moderationStatus!: ModerationStatus;
+
+  @Column({
+    name: 'moderation_note',
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+  })
+  moderationNote!: string | null;
+
+  @Column({
+    name: 'reviewed_by',
+    type: 'bigint',
+    nullable: true,
+    transformer: bigintTransformer,
+  })
+  reviewedBy!: number | null;
+
+  @Column({ name: 'reviewed_at', type: 'timestamptz', nullable: true })
+  reviewedAt!: Date | null;
+
+  @Column({ name: 'view_count', type: 'integer', default: 0 })
+  viewCount!: number;
+
   @Column({ type: 'text' })
   description!: string;
 
@@ -110,7 +190,14 @@ export class Property {
   @Column({ type: 'integer', default: 0 })
   bedrooms!: number;
 
-  @Column({ type: 'integer', default: 0 })
+  /** Allows halves, e.g. 1.5 bathrooms. */
+  @Column({
+    type: 'numeric',
+    precision: 3,
+    scale: 1,
+    default: 0,
+    transformer: bigintTransformer,
+  })
   bathrooms!: number;
 
   @Column({

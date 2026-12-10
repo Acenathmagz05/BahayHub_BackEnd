@@ -1,7 +1,7 @@
 {
   "name": "bahayhub-api",
   "version": "0.0.1",
-  "description": "",
+  "description": "BahayHub API: Butuan City real estate listings, inquiries, viewings and reservation requests (NestJS, TypeORM, PostgreSQL)",
   "author": "",
   "private": true,
   "license": "UNLICENSED",
@@ -22,7 +22,12 @@
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/database/data-source.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/database/data-source.ts",
     "migration:create": "typeorm-ts-node-commonjs migration:create",
-    "seed": "ts-node -r tsconfig-paths/register src/database/seeds/seed.ts"
+    "seed": "ts-node -r tsconfig-paths/register src/database/seeds/seed.ts",
+    "migration:run:prod": "typeorm migration:run -d dist/database/data-source.js",
+    "migration:revert:prod": "typeorm migration:revert -d dist/database/data-source.js",
+    "seed:prod": "node dist/database/seeds/seed.js",
+    "render:build": "npm ci --include=dev && npm run build",
+    "render:start": "npm run migration:run:prod && node -e \"process.env.SEED_ON_DEPLOY==='true'?require('./dist/database/seeds/seed.js'):0\" && node dist/main"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -73,5 +78,8 @@
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
     "typescript": "^6.0.2"
+  },
+  "engines": {
+    "node": ">=20.11"
   }
 }

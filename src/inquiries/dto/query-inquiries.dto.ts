@@ -1,7 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
-import { InquiryStatus } from '../enums/inquiry-status.enum';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
+import {
+  InquiryRoutingStatus,
+  InquiryStatus,
+} from '../enums/inquiry-status.enum';
 
 export class QueryInquiriesDto {
   @ApiPropertyOptional({ example: 1, minimum: 1, default: 1 })
@@ -33,4 +36,17 @@ export class QueryInquiriesDto {
   @IsInt()
   @Min(1)
   propertyId?: number;
+
+  @ApiPropertyOptional({ enum: InquiryRoutingStatus })
+  @IsOptional()
+  @IsEnum(InquiryRoutingStatus)
+  routingStatus?: InquiryRoutingStatus;
+
+  @ApiPropertyOptional({ example: true, description: 'Admin: only requests with no assigned agent' })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  unassigned?: boolean;
 }

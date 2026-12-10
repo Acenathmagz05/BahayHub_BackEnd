@@ -43,7 +43,7 @@ export class ReservationsController {
   @ApiForbiddenResponse({ description: 'Client role required' })
   @ApiNotFoundResponse({ description: 'Property not found' })
   @ApiConflictResponse({
-    description: 'Property not reservable or active reservation already exists',
+    description: 'PROPERTY_NOT_RESERVABLE or RESERVATION_ALREADY_PENDING',
   })
   async create(
     @Param('id', ParseIntPipe) propertyId: number,
@@ -86,7 +86,7 @@ export class ReservationsController {
   @Patch('reservations/:id')
   @ApiOperation({
     summary:
-      'Transition reservation status (client: cancel own pending; agent/admin: confirm/cancel/complete)',
+      'Change status. Owning agent or admin: confirm or decline a pending request, cancel a confirmed one. Client: cancel own request.',
   })
   @ApiOkResponse({ type: ReservationResponseDto })
   @ApiBadRequestResponse({ description: 'Invalid status or payload' })

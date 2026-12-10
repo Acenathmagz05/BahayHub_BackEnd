@@ -9,6 +9,7 @@ import {
 } from '@nestjs/swagger';
 import { Role, Roles } from '../common';
 import { AdminService } from './admin.service';
+import { AdminAnalyticsResponseDto } from './dto/admin-analytics-response.dto';
 import { AdminStatsResponseDto } from './dto/admin-stats-response.dto';
 
 @ApiTags('Admin')
@@ -25,5 +26,15 @@ export class AdminController {
   @ApiForbiddenResponse({ description: 'Admin role required' })
   async getStats(): Promise<AdminStatsResponseDto> {
     return this.adminService.getStats();
+  }
+
+  @Get('analytics')
+  @ApiOperation({
+    summary:
+      'Waiting queues and chart data: listings per location and type, requests per week (8 weeks)',
+  })
+  @ApiOkResponse({ type: AdminAnalyticsResponseDto })
+  async getAnalytics(): Promise<AdminAnalyticsResponseDto> {
+    return this.adminService.getAnalytics();
   }
 }
