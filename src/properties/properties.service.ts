@@ -149,7 +149,7 @@ export class PropertiesService {
     if (query.q !== undefined && query.q.length > 0) {
       const qLike = `%${query.q.replace(/[%_\\]/g, '\\$&')}%`;
       qb.andWhere(
-        new Brackets((sub: PropertyQb) => {
+        new Brackets((sub) => {
           sub
             .where(
               `to_tsvector('english', coalesce(property.title, '') || ' ' || coalesce(property.description, '')) @@ plainto_tsquery('english', :q)`,
