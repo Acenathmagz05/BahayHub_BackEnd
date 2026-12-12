@@ -9,6 +9,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { ErrorCode, Role } from '../common';
 import { Property } from '../properties/entities/property.entity';
+import { ModerationStatus } from '../properties/enums/property.enum';
 import { User } from '../users/entities/user.entity';
 import { InquiryMessage } from './entities/inquiry-message.entity';
 import { Inquiry } from './entities/inquiry.entity';
@@ -164,7 +165,11 @@ describe('InquiriesService', () => {
 
   describe('create', () => {
     it('creates an inquiry with status new for an existing property', async () => {
-      propertyFindOneByMock.mockResolvedValue({ id: 10, agentId: 30 });
+      propertyFindOneByMock.mockResolvedValue({
+        id: 10,
+        agentId: 30,
+        moderationStatus: ModerationStatus.PUBLISHED,
+      });
       const saved = makeInquiry();
       inquirySaveMock.mockResolvedValue(saved);
       inquiryFindOneMock.mockResolvedValue(saved);
@@ -248,9 +253,12 @@ describe('InquiriesService', () => {
 
       await service.findAll({}, { id: 30, role: Role.AGENT });
 
-      expect(qb.andWhere).toHaveBeenCalledWith('property.agentId = :agentId', {
-        agentId: 30,
-      });
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        '(property.agentId = :agentId OR inquiry.assignedAgentId = :agentId)',
+        {
+          agentId: 30,
+        },
+      );
     });
 
     it('does not scope by clientId or agentId for ADMIN callers', async () => {

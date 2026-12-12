@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -25,7 +26,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { PaginatedResult, RequestUser } from '../common';
-import { CurrentUser, Role, Roles } from '../common';
+import { CurrentUser, Role, Roles, VerifiedAgentGuard } from '../common';
 import { CreateInquiryMessageDto } from './dto/create-inquiry-message.dto';
 import { CreateInquiryDto } from './dto/create-inquiry.dto';
 import {
@@ -44,6 +45,7 @@ export class InquiriesController {
   constructor(private readonly inquiriesService: InquiriesService) {}
 
   @Roles(Role.CLIENT)
+  @UseGuards(VerifiedAgentGuard)
   @Post('properties/:id/inquiries')
   @ApiOperation({ summary: 'Submit a property inquiry (client)' })
   @ApiCreatedResponse({ type: InquiryResponseDto })
@@ -105,6 +107,7 @@ export class InquiriesController {
     return this.inquiriesService.findMessages(id, user);
   }
 
+  @UseGuards(VerifiedAgentGuard)
   @Post('inquiries/:id/messages')
   @ApiOperation({
     summary:
@@ -125,6 +128,7 @@ export class InquiriesController {
   }
 
   @Roles(Role.AGENT, Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Patch('inquiries/:id')
   @ApiOperation({
     summary: 'Update inquiry status (read or closed; agent owner or admin)',
@@ -144,6 +148,7 @@ export class InquiriesController {
   }
 
   @Roles(Role.AGENT, Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Patch('inquiries/:id/route')
   @ApiOperation({
     summary:
@@ -159,6 +164,7 @@ export class InquiriesController {
   }
 
   @Roles(Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Delete('inquiries/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete an inquiry (admin only)' })

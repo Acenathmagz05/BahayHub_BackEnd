@@ -119,15 +119,22 @@ describe('FavoritesService', () => {
     favoriteDeleteMock = jest.fn();
     propertyFindOneByMock = jest.fn();
     toResponseDtoMock = jest.fn(
-      (property: Property, isFavorite: boolean, includeAgentPhone: boolean) => ({
+      (
+        property: Property,
+        options: {
+          isFavorite: boolean;
+          includeAgentPhone: boolean;
+          includeOwnerFields: boolean;
+        },
+      ) => ({
         id: property.id,
         title: property.title,
-        isFavorite,
+        isFavorite: options.isFavorite,
         agent: {
           id: property.agent.id,
           firstName: property.agent.firstName,
           lastName: property.agent.lastName,
-          ...(includeAgentPhone ? { phone: property.agent.phone } : {}),
+          ...(options.includeAgentPhone ? { phone: property.agent.phone } : {}),
         },
       }),
     );
@@ -178,7 +185,11 @@ describe('FavoritesService', () => {
       expect(qb.orderBy).toHaveBeenCalledWith('favorite.createdAt', 'DESC');
       expect(qb.skip).toHaveBeenCalledWith(0);
       expect(qb.take).toHaveBeenCalledWith(12);
-      expect(toResponseDtoMock).toHaveBeenCalledWith(favorite.property, true, true);
+      expect(toResponseDtoMock).toHaveBeenCalledWith(favorite.property, {
+        isFavorite: true,
+        includeAgentPhone: true,
+        includeOwnerFields: false,
+      });
       expect(result.meta).toEqual({
         page: 1,
         limit: 12,

@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -21,7 +22,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { PaginatedResult, RequestUser } from '../common';
-import { CurrentUser, Role, Roles } from '../common';
+import { CurrentUser, Role, Roles, VerifiedAgentGuard } from '../common';
 import { CreateReservationDto } from './dto/create-reservation.dto';
 import { QueryReservationsDto } from './dto/query-reservations.dto';
 import { ReservationResponseDto } from './dto/reservation-response.dto';
@@ -35,6 +36,7 @@ export class ReservationsController {
   constructor(private readonly reservationsService: ReservationsService) {}
 
   @Roles(Role.CLIENT)
+  @UseGuards(VerifiedAgentGuard)
   @Post('properties/:id/reservations')
   @ApiOperation({ summary: 'Request a property reservation (client)' })
   @ApiCreatedResponse({ type: ReservationResponseDto })
@@ -83,6 +85,7 @@ export class ReservationsController {
     return this.reservationsService.findOne(id, user);
   }
 
+  @UseGuards(VerifiedAgentGuard)
   @Patch('reservations/:id')
   @ApiOperation({
     summary:

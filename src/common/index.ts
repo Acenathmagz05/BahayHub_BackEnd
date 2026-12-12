@@ -8,6 +8,7 @@ export * from './filters/global-exception.filter';
 export * from './guards/jwt-auth.guard';
 export * from './guards/optional-jwt-auth.guard';
 export * from './guards/roles.guard';
+export * from './guards/verified-agent.guard';
 export * from './interceptors/response.interceptor';
 export * from './interfaces/request-user.interface';
 export * from './pipes/validation.pipe';

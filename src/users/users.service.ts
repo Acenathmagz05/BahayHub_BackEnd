@@ -131,7 +131,13 @@ export class UsersService {
     );
     const previous = user.photoUrl;
     user.photoUrl = uploaded.imageUrl;
-    const saved = await this.usersRepository.save(user);
+    let saved: User;
+    try {
+      saved = await this.usersRepository.save(user);
+    } catch (error) {
+      await this.cloudinaryService.deleteImage(uploaded.publicId);
+      throw error;
+    }
     if (previous) {
       await this.cloudinaryService.deleteImage(previous);
     }

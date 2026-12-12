@@ -101,16 +101,29 @@ export class CloudinaryService {
     folder: string,
     mimeType: string,
   ): Promise<CloudinaryUploadResult> {
-    const publicId = `bahayhub/private/${folder}/${randomUUID()}`;
-    const result = await new Promise<UploadApiResponse>((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        {
+    const resourceType = this.resourceTypeOf(mimeType);
+    const isRaw = resourceType === 'raw';
+    const publicId = isRaw
+      ? `bahayhub/private/${folder}/${randomUUID()}.pdf`
+      : `bahayhub/private/${folder}/${randomUUID()}`;
+    const uploadOptions = isRaw
+      ? {
           public_id: publicId,
-          resource_type: 'image',
-          type: 'authenticated',
+          resource_type: 'raw' as const,
+          type: 'authenticated' as const,
+          overwrite: false,
+        }
+      : {
+          public_id: publicId,
+          resource_type: 'image' as const,
+          type: 'authenticated' as const,
           format: this.formatOf(mimeType),
           overwrite: false,
-        },
+        };
+
+    const result = await new Promise<UploadApiResponse>((resolve, reject) => {
+      const uploadStream = cloudinary.uploader.upload_stream(
+        uploadOptions,
         (error: unknown, uploadResult: UploadApiResponse | undefined) => {
           if (error || !uploadResult) {
             reject(
@@ -135,21 +148,35 @@ export class CloudinaryService {
     mimeType: string,
     ttlSeconds = 300,
   ): string {
-    return cloudinary.utils.private_download_url(
-      publicId,
-      this.formatOf(mimeType),
-      {
-        resource_type: 'image',
-        type: 'authenticated',
-        expires_at: Math.floor(Date.now() / 1000) + ttlSeconds,
-      },
-    );
+    const resourceType = this.resourceTypeOf(mimeType);
+    const format =
+      resourceType === 'raw'
+        ? publicId.toLowerCase().endsWith('.pdf')
+          ? ''
+          : 'pdf'
+        : this.formatOf(mimeType);
+
+    return cloudinary.utils.private_download_url(publicId, format, {
+      resource_type: resourceType,
+      type: 'authenticated',
+      expires_at: Math.floor(Date.now() / 1000) + ttlSeconds,
+    });
   }
 
-  async deletePrivateDocument(publicId: string): Promise<void> {
+  async deletePrivateDocument(
+    publicId: string,
+    mimeType?: string,
+  ): Promise<void> {
+    const resourceType =
+      mimeType !== undefined
+        ? this.resourceTypeOf(mimeType)
+        : publicId.toLowerCase().endsWith('.pdf')
+          ? 'raw'
+          : 'image';
+
     try {
       await cloudinary.uploader.destroy(publicId, {
-        resource_type: 'image',
+        resource_type: resourceType,
         type: 'authenticated',
       });
     } catch (error) {
@@ -158,6 +185,10 @@ export class CloudinaryService {
         `Best-effort private delete failed for "${publicId}": ${message}`,
       );
     }
+  }
+
+  private resourceTypeOf(mimeType?: string): 'raw' | 'image' {
+    return mimeType === 'application/pdf' ? 'raw' : 'image';
   }
 
   private formatOf(mimeType: string): string {

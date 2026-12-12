@@ -9,11 +9,13 @@ import { DataSource, IsNull, LessThan, QueryFailedError } from 'typeorm';
 import { ErrorCode, Role as RoleName, UserStatus } from '../common';
 import { Role } from '../roles/entities/role.entity';
 import { User } from '../users/entities/user.entity';
+import { VerificationService } from '../verification/verification.service';
 import { AuthService } from './auth.service';
 import { RefreshToken } from './entities/refresh-token.entity';
 
 describe('AuthService', () => {
   let service: AuthService;
+  let verificationService: jest.Mocked<VerificationService>;
 
   const mockUserRepo = {
     findOne: jest.fn(),
@@ -73,6 +75,7 @@ describe('AuthService', () => {
     }).compile();
 
     service = module.get<AuthService>(AuthService);
+    verificationService = module.get(VerificationService);
   });
 
   it('registers a client user and first refresh token in one transaction', async () => {
@@ -489,5 +492,50 @@ describe('AuthService', () => {
     await expect(service.logout('valid.token')).rejects.toThrow(
       'db connection lost',
     );
+  });
+
+  it('cleans up uploaded Cloudinary documents when agent registration DB transaction fails', async () => {
+    mockUserRepo.findOne.mockResolvedValue(null);
+    mockRoleRepo.findOne.mockResolvedValue({
+      id: 2,
+      name: RoleName.AGENT,
+      description: 'Agent',
+    });
+
+    const uploadedDocs = [
+      {
+        kind: 'license' as const,
+        publicId: 'bahayhub/private/agents/pending/prc.pdf',
+        fileName: 'prc.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 1024,
+      },
+    ];
+    verificationService.validateAgentFiles.mockReturnValue([
+      {
+        kind: 'license',
+        file: { originalname: 'prc.pdf', size: 1024 } as Express.Multer.File,
+        mime: 'application/pdf',
+      },
+    ]);
+    verificationService.uploadDocuments.mockResolvedValue(uploadedDocs);
+    mockDataSource.transaction.mockRejectedValueOnce(
+      new Error('transaction aborted'),
+    );
+
+    const discardSpy = jest.spyOn(verificationService, 'discardDocuments');
+
+    await expect(
+      service.register({
+        firstName: 'Ana',
+        lastName: 'Reyes',
+        email: 'ana@example.com',
+        password: 'Password123',
+        role: RoleName.AGENT,
+        acceptTerms: true,
+      }),
+    ).rejects.toThrow('transaction aborted');
+
+    expect(discardSpy).toHaveBeenCalledWith(uploadedDocs);
   });
 });

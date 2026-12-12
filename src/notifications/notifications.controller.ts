@@ -10,25 +10,24 @@ import {
   Post,
   Query,
   Sse,
-  UnauthorizedException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
 import {
   ApiBearerAuth,
   ApiOkResponse,
   ApiOperation,
   ApiQuery,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import { Observable } from 'rxjs';
 import type { PaginatedResult } from '../common';
-import { CurrentUser, ErrorCode, Public, Role } from '../common';
+import { CurrentUser, Public } from '../common';
 import { NotificationResponseDto } from './dto/notification-response.dto';
 import { QueryNotificationsDto } from './dto/query-notifications.dto';
 import { NotificationsService } from './notifications.service';
 import { RealtimeService } from './realtime.service';
+import type { StreamTicketResponse } from './realtime.service';
 
 @ApiTags('Notifications')
 @Controller()
@@ -36,8 +35,6 @@ export class NotificationsController {
   constructor(
     private readonly notificationsService: NotificationsService,
     private readonly realtime: RealtimeService,
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
   ) {}
 
   @ApiBearerAuth()
@@ -80,48 +77,57 @@ export class NotificationsController {
   }
 
   /**
-   * Live stream of notifications and messages (server-sent events).
-   * EventSource cannot send headers, so the access token goes in ?token=.
-   * Events: notification, message, message.read, ping (every 25 s).
-   * When the access token expires the browser reconnects with a fresh one.
+   * Step 1 of the two-step SSE flow: authenticated caller requests a 30-second,
+   * single-use random UUID ticket so the JWT never appears in a query string.
    */
-  @Public()
-  @SkipThrottle()
-  @Sse('events')
-  @ApiOperation({ summary: 'Server-sent events stream (?token=<accessToken>)' })
-  @ApiQuery({ name: 'token', required: true })
-  stream(@Query('token') token?: string): Observable<MessageEvent> {
-    const userId = this.verifyStreamToken(token);
-    return this.realtime.streamFor(userId);
+  @ApiBearerAuth()
+  @Post('events/ticket')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Issue a short-lived (30s), single-use ticket for connecting to GET /api/events',
+  })
+  @ApiOkResponse({
+    description: 'Single-use SSE ticket valid for 30 seconds',
+    schema: {
+      type: 'object',
+      properties: {
+        ticket: { type: 'string', format: 'uuid' },
+        expiresIn: { type: 'number', example: 30 },
+      },
+    },
+  })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  issueStreamTicket(
+    @CurrentUser('id') userId: number,
+  ): StreamTicketResponse {
+    return this.realtime.issueTicket(userId);
   }
 
-  private verifyStreamToken(token: string | undefined): number {
-    if (!token) {
-      throw new UnauthorizedException({
-        code: ErrorCode.UNAUTHORIZED,
-        message: 'Authentication required',
-      });
-    }
-    try {
-      const payload = this.jwtService.verify<{ sub: number; role: Role }>(
-        token,
-        {
-          secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
-          algorithms: ['HS256'],
-        },
-      );
-      const userId = Number(payload.sub);
-      if (!Number.isInteger(userId) || userId <= 0) {
-        throw new Error('bad subject');
-      }
-      return userId;
-    } catch (error) {
-      const expired =
-        error instanceof Error && error.name === 'TokenExpiredError';
-      throw new UnauthorizedException({
-        code: expired ? ErrorCode.TOKEN_EXPIRED : ErrorCode.UNAUTHORIZED,
-        message: expired ? 'Access token has expired' : 'Invalid access token',
-      });
-    }
+  /**
+   * Step 2 of the two-step SSE flow: connect EventSource using ?ticket=<uuid>
+   * issued by POST /api/events/ticket. The ticket is immediately consumed on
+   * connect and cannot be reused.
+   * Events: notification, message, message.read, ping (every 25 s).
+   */
+  @Public()
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Sse('events')
+  @ApiOperation({
+    summary:
+      'Server-sent events stream (?ticket=<uuid> from POST /api/events/ticket)',
+  })
+  @ApiQuery({
+    name: 'ticket',
+    required: true,
+    description: 'Single-use UUID ticket issued by POST /api/events/ticket (30s TTL)',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Missing, invalid, already-used, or expired stream ticket',
+  })
+  stream(@Query('ticket') ticket?: string): Observable<MessageEvent> {
+    const userId = this.realtime.consumeTicket(ticket);
+    return this.realtime.streamFor(userId);
   }
 }

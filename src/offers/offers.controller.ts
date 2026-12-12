@@ -7,10 +7,11 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { PaginatedResult, RequestUser } from '../common';
-import { CurrentUser, Role, Roles } from '../common';
+import { CurrentUser, Role, Roles, VerifiedAgentGuard } from '../common';
 import {
   CreateOfferDto,
   OfferResponseDto,
@@ -26,6 +27,7 @@ export class OffersController {
   constructor(private readonly offersService: OffersService) {}
 
   @Roles(Role.CLIENT)
+  @UseGuards(VerifiedAgentGuard)
   @Post('properties/:id/offers')
   @ApiOperation({ summary: 'Make a price offer on a listing (client; recorded only)' })
   @ApiOkResponse({ type: OfferResponseDto })
@@ -57,6 +59,7 @@ export class OffersController {
     return this.offersService.findOne(id, user);
   }
 
+  @UseGuards(VerifiedAgentGuard)
   @Patch('offers/:id')
   @ApiOperation({
     summary:

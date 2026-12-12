@@ -6,7 +6,7 @@ import { SEED_LISTINGS } from './seed-listings';
  * name, note) and inserts only what is missing, so the seed can run on every
  * deploy. Existing rows are left as they are, except that the three demo
  * logins always get their demo password back (they are printed on the login
- * page).
+ * page) and team roles/verification status stay synced.
  *
  * No real personal data: the demo people are invented; the team members are
  * the project's own authors (revision item 19). License numbers, TINs and
@@ -40,13 +40,18 @@ interface SeedPerson {
     status: 'pending_review' | 'verified' | 'rejected';
     rejectionReason?: string;
   };
-  buyerCheck?: { status: 'pending_review' | 'verified' | 'rejected'; idType: string; last4: string };
+  buyerCheck?: {
+    status: 'pending_review' | 'verified' | 'rejected';
+    idType: string;
+    last4: string;
+  };
 }
 
 // ---------------------------------------------------------------------------
-// TEAM (revision item 19). The listings on the front-end are credited to these
-// four people, so all four start as agents. To make one of them the admin,
-// change their role to 'admin'; their listings then move to the demo agent.
+// TEAM (3 verified agents + 1 admin).
+// To make a different team member the admin, set their role to 'admin' and
+// remove their `credential` block; their listings automatically transfer to
+// John Mark Lugsanay so all 18 listings remain under our 3 team agents.
 // ---------------------------------------------------------------------------
 export const TEAM: SeedPerson[] = [
   {
@@ -76,24 +81,15 @@ export const TEAM: SeedPerson[] = [
       expiryDate: '2028-01-31',
       years: 7,
       areas: 'Baan Riverside, J.C. Aquino Avenue, Bancasi',
-      // Shown as "Contact unverified" on the front-end
-      status: 'pending_review',
+      status: 'verified',
     },
   },
   {
     firstName: 'Ace Nathaniel',
     lastName: 'Magbanua',
     email: 'ace.magbanua@bahayhub.test',
-    role: 'agent',
+    role: 'admin',
     phone: '09171230003',
-    credential: {
-      prcLicenseNo: '0032518',
-      licenseType: 'Real Estate Broker',
-      expiryDate: '2027-11-30',
-      years: 6,
-      areas: 'J.C. Aquino Avenue, Doongan, Bancasi',
-      status: 'verified',
-    },
   },
   {
     firstName: 'John Mark',
@@ -123,7 +119,11 @@ export const DEMO_PEOPLE: SeedPerson[] = [
     password: 'client123',
     demo: true,
     phone: '09171234567',
-    buyerCheck: { status: 'verified', idType: 'PhilSys National ID', last4: '4821' },
+    buyerCheck: {
+      status: 'verified',
+      idType: 'PhilSys National ID',
+      last4: '4821',
+    },
   },
   {
     firstName: 'Rica',
@@ -203,7 +203,11 @@ export const DEMO_PEOPLE: SeedPerson[] = [
     email: 'carlo.mendoza@bahayhub.test',
     role: 'client',
     phone: '09175550002',
-    buyerCheck: { status: 'pending_review', idType: "Driver's license", last4: '7713' },
+    buyerCheck: {
+      status: 'pending_review',
+      idType: "Driver's license",
+      last4: '7713',
+    },
   },
   {
     firstName: 'Joel',
@@ -257,7 +261,8 @@ const DEVELOPMENTS = [
     units: 240,
     phase: 'Phase 2 · Pre-selling',
     completion: 'Q4 2026',
-    highlights: 'Guarded entrance, Clubhouse and pool, Green parks, Underground drainage',
+    highlights:
+      'Guarded entrance, Clubhouse and pool, Green parks, Underground drainage',
     description:
       'A master-planned riverside community offering 240 lots and house-and-lot packages. Phase 1 is sold out; Phase 2 is open for reservation.',
     image:
@@ -297,7 +302,8 @@ const DEVELOPMENTS = [
     units: 380,
     phase: 'Phase 3 · Open lots',
     completion: 'Q2 2027',
-    highlights: "Concrete road network, Solar street lights, Children's playground, Community hall",
+    highlights:
+      "Concrete road network, Solar street lights, Children's playground, Community hall",
     description:
       'Affordable house-and-lot packages in one of Butuan’s fastest-growing residential zones. Built for first-time owners and OFW investors.',
     image:
@@ -314,7 +320,7 @@ const REVIEW_QUEUE_LISTINGS = [
   {
     slug: 'libertad-draft-2br-townhouse',
     title: 'Libertad 2BR Townhouse near Robinsons',
-    agentEmail: 'agent@bahayhub.test',
+    agentEmail: 'johnmark.lugsanay@bahayhub.test',
     typeKey: 'townhouse',
     listingType: 'sale',
     price: 4200000,
@@ -326,12 +332,13 @@ const REVIEW_QUEUE_LISTINGS = [
     stage: 'pre_selling',
     moderation: 'awaiting_review',
     note: null as string | null,
-    description: 'Two-storey townhouse a short ride from the Libertad commercial strip. Sample listing waiting for admin review.',
+    description:
+      'Two-storey townhouse a short ride from the Libertad commercial strip. Sample listing waiting for admin review.',
   },
   {
     slug: 'ambago-1br-apartment-for-rent',
     title: 'Ambago 1BR Apartment for Rent',
-    agentEmail: 'agent@bahayhub.test',
+    agentEmail: 'anthony.adlawon@bahayhub.test',
     typeKey: 'condominium',
     listingType: 'rent',
     price: 12000,
@@ -343,35 +350,220 @@ const REVIEW_QUEUE_LISTINGS = [
     stage: 'resale',
     moderation: 'needs_revision',
     note: 'Please add photos of the kitchen and bathroom.',
-    description: 'Compact one-bedroom unit near the Ambago school zone. Sample listing returned for revision.',
+    description:
+      'Compact one-bedroom unit near the Ambago school zone. Sample listing returned for revision.',
   },
 ];
 
 const DOC_KINDS = ['license', 'gov_id', 'resume', 'nbi', 'photo', 'ptr'];
 
-const PAYMENTS: Array<[string, string, 'sale' | 'rent', string, string, string, number, 'pending' | 'paid' | 'refunded', string, number?, number?]> = [
-  ['PAY-0003', '2026-10-30', 'sale', 'K. Uy', 'House and Lot', 'Libertad', 4750000, 'paid', 'anthony.adlawon@bahayhub.test'],
-  ['PAY-0004', '2026-11-02', 'sale', 'S. Bacalso', 'Lot', 'Ampayon', 1900000, 'refunded', 'johnmark.lugsanay@bahayhub.test'],
-  ['PAY-0005', '2026-11-04', 'sale', 'Pelayo Trading', 'Commercial', 'Bancasi', 12500000, 'paid', 'ace.magbanua@bahayhub.test'],
-  ['PAY-0006', '2026-11-06', 'sale', 'J. Tan', 'Townhouse', 'Baan Riverside', 5200000, 'pending', 'agent@bahayhub.test'],
-  ['PAY-0007', '2026-11-08', 'sale', 'A. Quimpo', 'Condo Suite', 'J.C. Aquino Avenue', 3850000, 'paid', 'leo.ocampo@bahayhub.test'],
-  ['PAY-0008', '2026-11-10', 'sale', 'M. Dela Cruz', 'House and Lot', 'Villa Kananga', 6400000, 'paid', 'agent@bahayhub.test'],
-  ['PAY-0009', '2026-11-09', 'rent', 'C. Magallanes', 'Apartment', 'Libertad', 180000, 'paid', 'anthony.adlawon@bahayhub.test', 15000, 12],
-  ['PAY-0010', '2026-11-11', 'rent', 'R. Villanueva', 'Condo Suite', 'J.C. Aquino Avenue', 528000, 'pending', 'leo.ocampo@bahayhub.test', 22000, 24],
+// Daniel Bantillo holds PAY-0003, PAY-0006, PAY-0009 (₱493k earned, ₱520k pending, ₱4.75M paid sales, 3 deals).
+const PAYMENTS: Array<
+  [
+    string,
+    string,
+    'sale' | 'rent',
+    string,
+    string,
+    string,
+    number,
+    'pending' | 'paid' | 'refunded',
+    string,
+    number?,
+    number?,
+  ]
+> = [
+  [
+    'PAY-0003',
+    '2026-10-30',
+    'sale',
+    'K. Uy',
+    'House and Lot',
+    'Libertad',
+    4750000,
+    'paid',
+    'daniel.bantillo@bahayhub.test',
+  ],
+  [
+    'PAY-0004',
+    '2026-11-02',
+    'sale',
+    'S. Bacalso',
+    'Lot',
+    'Ampayon',
+    1900000,
+    'refunded',
+    'johnmark.lugsanay@bahayhub.test',
+  ],
+  [
+    'PAY-0005',
+    '2026-11-04',
+    'sale',
+    'Pelayo Trading',
+    'Commercial',
+    'Bancasi',
+    12500000,
+    'paid',
+    'anthony.adlawon@bahayhub.test',
+  ],
+  [
+    'PAY-0006',
+    '2026-11-06',
+    'sale',
+    'J. Tan',
+    'Townhouse',
+    'Baan Riverside',
+    5200000,
+    'pending',
+    'daniel.bantillo@bahayhub.test',
+  ],
+  [
+    'PAY-0007',
+    '2026-11-08',
+    'sale',
+    'A. Quimpo',
+    'Condo Suite',
+    'J.C. Aquino Avenue',
+    3850000,
+    'paid',
+    'johnmark.lugsanay@bahayhub.test',
+  ],
+  [
+    'PAY-0008',
+    '2026-11-10',
+    'sale',
+    'M. Dela Cruz',
+    'House and Lot',
+    'Villa Kananga',
+    6400000,
+    'paid',
+    'anthony.adlawon@bahayhub.test',
+  ],
+  [
+    'PAY-0009',
+    '2026-11-09',
+    'rent',
+    'C. Magallanes',
+    'Apartment',
+    'Libertad',
+    180000,
+    'paid',
+    'daniel.bantillo@bahayhub.test',
+    15000,
+    12,
+  ],
+  [
+    'PAY-0010',
+    '2026-11-11',
+    'rent',
+    'R. Villanueva',
+    'Condo Suite',
+    'J.C. Aquino Avenue',
+    528000,
+    'pending',
+    'johnmark.lugsanay@bahayhub.test',
+    22000,
+    24,
+  ],
 ];
 
 const REVIEWS: Array<[string, string, number, string, string, string]> = [
-  ['agent@bahayhub.test', 'Marites D.', 5, '2026-11-02', 'Bought a house and lot', 'Rica walked us through every document for our Villa Kananga house. She answered messages even late at night and got the Pag-IBIG papers moving fast.'],
-  ['agent@bahayhub.test', 'Joel P.', 5, '2026-10-21', 'Rented an apartment', 'Very honest about the unit. She told us upfront about the water pressure and had the owner fix it before we moved in.'],
-  ['agent@bahayhub.test', 'Liza M.', 4, '2026-09-30', 'Viewing only', 'Professional and on time for the viewing. Would have liked a few more options in our budget, but no pressure at all.'],
-  ['anthony.adlawon@bahayhub.test', 'Ramon T.', 5, '2026-11-05', 'Bought a condo', 'Knows Libertad and Baan Riverside very well. Compared three units for us side by side and negotiated the HOA dues down.'],
-  ['anthony.adlawon@bahayhub.test', 'Grace A.', 5, '2026-10-15', 'Bought a house and lot', 'Smooth from reservation to turnover. Clear explanations of the contract to sell, which really helped as first-time buyers.'],
-  ['anthony.adlawon@bahayhub.test', 'Dennis O.', 4, '2026-09-12', 'Viewing only', 'Quick to schedule viewings and very patient with our questions.'],
-  ['ace.magbanua@bahayhub.test', 'Kristine L.', 5, '2026-10-28', 'Leased an office', 'Found us an office on J.C. Aquino within a week. He handled the lease terms with the owner and explained the permits we needed.'],
-  ['ace.magbanua@bahayhub.test', 'Paolo S.', 4, '2026-09-18', 'Rented a warehouse', 'Good knowledge of Bancasi and the airport area. Responsive on messages.'],
-  ['johnmark.lugsanay@bahayhub.test', 'Annie B.', 5, '2026-10-09', 'Bought a lot', 'Very helpful for our lot in Ampayon. He even went with us to check the boundaries and the title at the Registry of Deeds.'],
-  ['leo.ocampo@bahayhub.test', 'Mark V.', 4, '2026-10-02', 'Bought a condo', 'Straightforward and quick. The condo on J.C. Aquino was exactly as described.'],
-  ['daniel.bantillo@bahayhub.test', 'Cherry N.', 5, '2026-08-25', 'Viewing only', 'Showed us around Baan Riverside and explained the flood history of each street. Very trustworthy.'],
+  [
+    'agent@bahayhub.test',
+    'Marites D.',
+    5,
+    '2026-11-02',
+    'Bought a house and lot',
+    'Rica walked us through every document for our Villa Kananga house. She answered messages even late at night and got the Pag-IBIG papers moving fast.',
+  ],
+  [
+    'agent@bahayhub.test',
+    'Joel P.',
+    5,
+    '2026-10-21',
+    'Rented an apartment',
+    'Very honest about the unit. She told us upfront about the water pressure and had the owner fix it before we moved in.',
+  ],
+  [
+    'agent@bahayhub.test',
+    'Liza M.',
+    4,
+    '2026-09-30',
+    'Viewing only',
+    'Professional and on time for the viewing. Would have liked a few more options in our budget, but no pressure at all.',
+  ],
+  [
+    'anthony.adlawon@bahayhub.test',
+    'Ramon T.',
+    5,
+    '2026-11-05',
+    'Bought a condo',
+    'Knows Libertad and Baan Riverside very well. Compared three units for us side by side and negotiated the HOA dues down.',
+  ],
+  [
+    'anthony.adlawon@bahayhub.test',
+    'Grace A.',
+    5,
+    '2026-10-15',
+    'Bought a house and lot',
+    'Smooth from reservation to turnover. Clear explanations of the contract to sell, which really helped as first-time buyers.',
+  ],
+  [
+    'anthony.adlawon@bahayhub.test',
+    'Dennis O.',
+    4,
+    '2026-09-12',
+    'Viewing only',
+    'Quick to schedule viewings and very patient with our questions.',
+  ],
+  [
+    'johnmark.lugsanay@bahayhub.test',
+    'Kristine L.',
+    5,
+    '2026-10-28',
+    'Leased an office',
+    'Found us an office on J.C. Aquino within a week. He handled the lease terms with the owner and explained the permits we needed.',
+  ],
+  [
+    'johnmark.lugsanay@bahayhub.test',
+    'Paolo S.',
+    4,
+    '2026-09-18',
+    'Rented a warehouse',
+    'Good knowledge of Bancasi and the airport area. Responsive on messages.',
+  ],
+  [
+    'johnmark.lugsanay@bahayhub.test',
+    'Annie B.',
+    5,
+    '2026-10-09',
+    'Bought a lot',
+    'Very helpful for our lot in Ampayon. He even went with us to check the boundaries and the title at the Registry of Deeds.',
+  ],
+  [
+    'leo.ocampo@bahayhub.test',
+    'Mark V.',
+    4,
+    '2026-10-02',
+    'Bought a condo',
+    'Straightforward and quick. The condo on J.C. Aquino was exactly as described.',
+  ],
+  [
+    'daniel.bantillo@bahayhub.test',
+    'Cherry N.',
+    5,
+    '2026-08-25',
+    'Viewing only',
+    'Showed us around Baan Riverside and explained the flood history of each street. Very trustworthy.',
+  ],
+  [
+    'daniel.bantillo@bahayhub.test',
+    'Erwin G.',
+    5,
+    '2026-10-30',
+    'Bought a house and lot',
+    'Handled our Libertad purchase cleanly from viewing to deed of sale.',
+  ],
 ];
 
 const userId = (emailParam: string): string =>
@@ -415,21 +607,28 @@ export async function runSeed(
       [name, AMENITY_ICONS[name] ?? null],
     );
   }
-  log(`catalogs: ${PROPERTY_TYPES.length} types, ${amenityNames.length} amenities`);
+  log(
+    `catalogs: ${PROPERTY_TYPES.length} types, ${amenityNames.length} amenities`,
+  );
 
   // ------------------------------------------------------------------ people
   const people = [...DEMO_PEOPLE, ...TEAM];
   for (const person of people) {
     const passwordHash = await hash(person.password ?? defaultPassword);
-    const verified = person.credential?.status === 'verified';
+    const verified =
+      person.role === 'agent' && person.credential?.status === 'verified';
     await query(
       `INSERT INTO "users"
          ("role_id", "first_name", "last_name", "email", "password_hash", "phone", "status", "verified_at")
        VALUES ((SELECT "id" FROM "roles" WHERE "name" = $1), $2, $3, $4, $5, $6, $7::user_status,
                CASE WHEN $8::boolean THEN now() ELSE NULL END)
        ON CONFLICT ("email") DO UPDATE SET
+         "role_id" = EXCLUDED."role_id",
+         "first_name" = EXCLUDED."first_name",
+         "last_name" = EXCLUDED."last_name",
          "password_hash" = CASE WHEN $9::boolean THEN EXCLUDED."password_hash" ELSE "users"."password_hash" END,
-         "status" = CASE WHEN $9::boolean THEN 'active'::user_status ELSE "users"."status" END,
+         "status" = CASE WHEN $9::boolean OR $8::boolean THEN 'active'::user_status ELSE "users"."status" END,
+         "verified_at" = CASE WHEN $8::boolean THEN COALESCE("users"."verified_at", now()) ELSE "users"."verified_at" END,
          "deleted_at" = CASE WHEN $9::boolean THEN NULL ELSE "users"."deleted_at" END`,
       [
         person.role,
@@ -444,7 +643,7 @@ export async function runSeed(
       ],
     );
 
-    if (person.credential) {
+    if (person.role === 'agent' && person.credential) {
       const c = person.credential;
       await query(
         `INSERT INTO "agent_credentials"
@@ -456,7 +655,10 @@ export async function runSeed(
                 CASE WHEN $8::review_status = 'pending_review' THEN NULL ELSE now() END,
                 now()
            FROM "users" u WHERE u."email" = $1
-         ON CONFLICT DO NOTHING`,
+         ON CONFLICT ("user_id") DO UPDATE SET
+           "status" = EXCLUDED."status",
+           "reviewed_by" = EXCLUDED."reviewed_by",
+           "reviewed_at" = EXCLUDED."reviewed_at"`,
         [
           person.email,
           c.prcLicenseNo,
@@ -478,7 +680,8 @@ export async function runSeed(
            JOIN "users" u ON u."id" = c."user_id"
           CROSS JOIN unnest($2::text[]) AS k("kind")
           WHERE u."email" = $1
-         ON CONFLICT ("credential_id", "kind") DO NOTHING`,
+         ON CONFLICT ("credential_id", "kind") DO UPDATE SET
+           "status" = EXCLUDED."status"`,
         [person.email, DOC_KINDS],
       );
     }
@@ -500,7 +703,9 @@ export async function runSeed(
       );
     }
   }
-  log(`people: ${people.length} accounts (3 demo logins, ${TEAM.length} team members)`);
+  log(
+    `people: ${people.length} accounts (3 demo logins, ${TEAM.length} team members)`,
+  );
 
   // ------------------------------------------------------------ developments
   for (const d of DEVELOPMENTS) {
@@ -540,16 +745,20 @@ export async function runSeed(
   log(`developments: ${DEVELOPMENTS.length}`);
 
   // ---------------------------------------------------------------- listings
+  const fallbackTeamAgent =
+    TEAM.find((member) => member.role === 'agent')?.email ??
+    'agent@bahayhub.test';
   const agentEmailByName = new Map<string, string>();
   for (const person of people) {
     agentEmailByName.set(
       `${person.firstName} ${person.lastName}`,
-      person.role === 'agent' ? person.email : 'agent@bahayhub.test',
+      person.role === 'agent' ? person.email : fallbackTeamAgent,
     );
   }
 
   for (const listing of SEED_LISTINGS) {
-    const agentEmail = agentEmailByName.get(listing.agentName) ?? 'agent@bahayhub.test';
+    const agentEmail =
+      agentEmailByName.get(listing.agentName) ?? fallbackTeamAgent;
     await query(
       `WITH existing AS (SELECT "id" FROM "properties" WHERE "slug" = $1),
             new_address AS (
@@ -609,6 +818,30 @@ export async function runSeed(
     );
   }
 
+  // Ensure each of the 3 team agents owns dedicated listings for workspace metrics
+  const teamPropertyAssignments: Array<[string, string]> = [
+    ['uptown-butuan-2br-condominium', 'daniel.bantillo@bahayhub.test'],
+    ['libertad-corner-townhouse', 'daniel.bantillo@bahayhub.test'],
+    ['villa-kananga-fatima-house', 'daniel.bantillo@bahayhub.test'],
+    ['modern-tropical-house-with-pool', 'anthony.adlawon@bahayhub.test'],
+    ['jc-aquino-commercial-building', 'anthony.adlawon@bahayhub.test'],
+    ['agao-townhouse-duplex', 'anthony.adlawon@bahayhub.test'],
+    ['ampayon-pre-selling-house-and-lot', 'johnmark.lugsanay@bahayhub.test'],
+    ['doongan-warehouse-lot', 'johnmark.lugsanay@bahayhub.test'],
+    ['ong-yiu-office-floor', 'johnmark.lugsanay@bahayhub.test'],
+    ['bancasi-city-view-studio', 'johnmark.lugsanay@bahayhub.test'],
+    ['taguibo-starter-rowhouse', 'johnmark.lugsanay@bahayhub.test'],
+  ];
+  for (const [slug, ownerEmail] of teamPropertyAssignments) {
+    await query(
+      `UPDATE "properties"
+          SET "agent_id" = ${userId('$2')}
+        WHERE "slug" = $1
+          AND ${userId('$2')} IS NOT NULL`,
+      [slug, ownerEmail],
+    );
+  }
+
   for (const listing of REVIEW_QUEUE_LISTINGS) {
     await query(
       `WITH existing AS (SELECT "id" FROM "properties" WHERE "slug" = $1),
@@ -644,18 +877,57 @@ export async function runSeed(
       ],
     );
   }
-  log(`listings: ${SEED_LISTINGS.length} published + ${REVIEW_QUEUE_LISTINGS.length} in review`);
+  log(
+    `listings: ${SEED_LISTINGS.length} published + ${REVIEW_QUEUE_LISTINGS.length} in review`,
+  );
 
   // ------------------------------------------------------------ activity rows
   const viewing = (days: number, hhmm: string): string =>
     `((date_trunc('day', now() AT TIME ZONE 'Asia/Manila') + interval '${days} days' + time '${hhmm}') AT TIME ZONE 'Asia/Manila')`;
 
-  const appointments: Array<[string, string, number, string, number, string]> = [
-    ['client@bahayhub.test', 'uptown-butuan-2br-condominium', 1, viewing(3, '10:00'), 0, '[demo] Saturday morning works for me.'],
-    ['carlo.mendoza@bahayhub.test', 'libertad-corner-townhouse', 2, viewing(4, '14:30'), 0, '[demo] Please bring the floor plan.'],
-    ['joel.paredes@bahayhub.test', 'bancasi-city-view-studio', 4, viewing(-5, '09:00'), 0, '[demo] Viewed with my sister.'],
-    ['client@bahayhub.test', 'ampayon-pre-selling-house-and-lot', 3, viewing(-2, '15:00'), 0, '[demo] Cancelled, schedule conflict.'],
-  ];
+  const appointments: Array<[string, string, number, string, number, string]> =
+    [
+      [
+        'client@bahayhub.test',
+        'uptown-butuan-2br-condominium',
+        1,
+        viewing(3, '10:00'),
+        0,
+        '[demo] Saturday morning works for me.',
+      ],
+      [
+        'carlo.mendoza@bahayhub.test',
+        'modern-tropical-house-with-pool',
+        1,
+        viewing(4, '14:30'),
+        0,
+        '[demo] Please bring the floor plan.',
+      ],
+      [
+        'joel.paredes@bahayhub.test',
+        'ampayon-pre-selling-house-and-lot',
+        1,
+        viewing(2, '09:30'),
+        0,
+        '[demo] Morning site visit at Ampayon.',
+      ],
+      [
+        'joel.paredes@bahayhub.test',
+        'bancasi-city-view-studio',
+        4,
+        viewing(-5, '09:00'),
+        0,
+        '[demo] Viewed with my sister.',
+      ],
+      [
+        'client@bahayhub.test',
+        'ampayon-pre-selling-house-and-lot',
+        3,
+        viewing(-2, '15:00'),
+        0,
+        '[demo] Cancelled, schedule conflict.',
+      ],
+    ];
   for (const [email, slug, statusId, at, , notes] of appointments) {
     await query(
       `INSERT INTO "appointments" ("property_id", "client_id", "status_id", "scheduled_at", "notes")
@@ -666,13 +938,64 @@ export async function runSeed(
     );
   }
 
-  const inquiries: Array<[string, string, string, string, string, string | null, string]> = [
-    ['client@bahayhub.test', 'uptown-butuan-2br-condominium', 'Hi! Is the 2BR unit still available this weekend?', 'replied', 'tour_scheduled', null, 'normal'],
-    ['carlo.mendoza@bahayhub.test', 'doongan-warehouse-lot', 'Good day. Can the warehouse lot be leased instead of sold?', 'new', 'new', null, 'high'],
-    ['joel.paredes@bahayhub.test', 'ong-yiu-office-floor', 'Is the office floor available for a 2-year lease starting January?', 'read', 'assigned', 'leo.ocampo@bahayhub.test', 'normal'],
-    ['client@bahayhub.test', 'modern-tropical-house-with-pool', 'Does the price include the furniture and the pool equipment?', 'new', 'new', null, 'urgent'],
+  const inquiries: Array<
+    [string, string, string, string, string, string | null, string]
+  > = [
+    [
+      'client@bahayhub.test',
+      'uptown-butuan-2br-condominium',
+      'Hi! Is the 2BR unit still available this weekend?',
+      'replied',
+      'tour_scheduled',
+      'daniel.bantillo@bahayhub.test',
+      'normal',
+    ],
+    [
+      'carlo.mendoza@bahayhub.test',
+      'libertad-corner-townhouse',
+      'Good day! Is the Libertad corner townhouse open for Pag-IBIG financing?',
+      'new',
+      'assigned',
+      'daniel.bantillo@bahayhub.test',
+      'high',
+    ],
+    [
+      'carlo.mendoza@bahayhub.test',
+      'doongan-warehouse-lot',
+      'Good day. Can the warehouse lot be leased instead of sold?',
+      'new',
+      'assigned',
+      'johnmark.lugsanay@bahayhub.test',
+      'high',
+    ],
+    [
+      'joel.paredes@bahayhub.test',
+      'ong-yiu-office-floor',
+      'Is the office floor available for a 2-year lease starting January?',
+      'read',
+      'assigned',
+      'johnmark.lugsanay@bahayhub.test',
+      'normal',
+    ],
+    [
+      'client@bahayhub.test',
+      'modern-tropical-house-with-pool',
+      'Does the price include the furniture and the pool equipment?',
+      'new',
+      'assigned',
+      'anthony.adlawon@bahayhub.test',
+      'urgent',
+    ],
   ];
-  for (const [email, slug, message, status, routing, assignee, priority] of inquiries) {
+  for (const [
+    email,
+    slug,
+    message,
+    status,
+    routing,
+    assignee,
+    priority,
+  ] of inquiries) {
     await query(
       `INSERT INTO "inquiries" ("property_id", "client_id", "message", "status", "routing_status", "assigned_agent_id", "priority")
        SELECT ${propertyId('$2')}, ${userId('$1')}, $3, $4::inquiry_status, $5,
@@ -700,12 +1023,56 @@ export async function runSeed(
     decided: boolean;
     decisionNote?: string;
   }> = [
-    { email: 'client@bahayhub.test', slug: 'uptown-butuan-2br-condominium', status: 'pending', note: '[demo] I would like to reserve this unit.', createdDaysAgo: 0, decided: false },
-    { email: 'carlo.mendoza@bahayhub.test', slug: 'libertad-corner-townhouse', status: 'pending', note: '[demo] Reserving while my Pag-IBIG loan is processed.', createdDaysAgo: 1, decided: false },
-    { email: 'joel.paredes@bahayhub.test', slug: 'bancasi-city-view-studio', status: 'confirmed', note: '[demo] Please hold the studio for me.', createdDaysAgo: 2, decided: true, decisionNote: 'Held for 30 days; bring two valid IDs.' },
-    { email: 'carlo.mendoza@bahayhub.test', slug: 'agao-townhouse-duplex', status: 'declined', note: '[demo] Can I reserve without a viewing?', createdDaysAgo: 3, decided: true, decisionNote: 'Please book a viewing first.' },
-    { email: 'client@bahayhub.test', slug: 'villa-kananga-fatima-house', status: 'cancelled', note: '[demo] Reserve for my parents.', createdDaysAgo: 4, decided: false },
-    { email: 'joel.paredes@bahayhub.test', slug: 'taguibo-starter-rowhouse', status: 'expired', note: '[demo] Interested in the corner unit.', createdDaysAgo: 6, decided: false },
+    {
+      email: 'client@bahayhub.test',
+      slug: 'uptown-butuan-2br-condominium',
+      status: 'pending',
+      note: '[demo] I would like to reserve this unit.',
+      createdDaysAgo: 0,
+      decided: false,
+    },
+    {
+      email: 'carlo.mendoza@bahayhub.test',
+      slug: 'libertad-corner-townhouse',
+      status: 'pending',
+      note: '[demo] Reserving while my Pag-IBIG loan is processed.',
+      createdDaysAgo: 1,
+      decided: false,
+    },
+    {
+      email: 'joel.paredes@bahayhub.test',
+      slug: 'bancasi-city-view-studio',
+      status: 'confirmed',
+      note: '[demo] Please hold the studio for me.',
+      createdDaysAgo: 2,
+      decided: true,
+      decisionNote: 'Held for 30 days; bring two valid IDs.',
+    },
+    {
+      email: 'carlo.mendoza@bahayhub.test',
+      slug: 'agao-townhouse-duplex',
+      status: 'declined',
+      note: '[demo] Can I reserve without a viewing?',
+      createdDaysAgo: 3,
+      decided: true,
+      decisionNote: 'Please book a viewing first.',
+    },
+    {
+      email: 'client@bahayhub.test',
+      slug: 'villa-kananga-fatima-house',
+      status: 'cancelled',
+      note: '[demo] Reserve for my parents.',
+      createdDaysAgo: 4,
+      decided: false,
+    },
+    {
+      email: 'joel.paredes@bahayhub.test',
+      slug: 'taguibo-starter-rowhouse',
+      status: 'expired',
+      note: '[demo] Interested in the corner unit.',
+      createdDaysAgo: 6,
+      decided: false,
+    },
   ];
   for (const r of reservations) {
     const created = `now() - interval '${r.createdDaysAgo} days'`;
@@ -725,10 +1092,49 @@ export async function runSeed(
     );
   }
 
-  const offers: Array<[string, string, number, string, string | null, number | null]> = [
-    ['client@bahayhub.test', 'villa-kananga-fatima-house', 10500000, 'pending', 'Pag-IBIG financing, 20% down payment', null],
-    ['carlo.mendoza@bahayhub.test', 'jc-aquino-commercial-building', 22000000, 'countered', 'Bank financing', 23200000],
-    ['joel.paredes@bahayhub.test', 'agao-townhouse-duplex', 6100000, 'declined', 'Cash, closing within 60 days', null],
+  const offers: Array<
+    [string, string, number, string, string | null, number | null]
+  > = [
+    [
+      'client@bahayhub.test',
+      'villa-kananga-fatima-house',
+      10500000,
+      'pending',
+      'Pag-IBIG financing, 20% down payment',
+      null,
+    ],
+    [
+      'joel.paredes@bahayhub.test',
+      'modern-tropical-house-with-pool',
+      14800000,
+      'pending',
+      'Bank financing, 30% down payment',
+      null,
+    ],
+    [
+      'client@bahayhub.test',
+      'ampayon-pre-selling-house-and-lot',
+      3450000,
+      'pending',
+      'Spot down payment with Pag-IBIG balance',
+      null,
+    ],
+    [
+      'carlo.mendoza@bahayhub.test',
+      'jc-aquino-commercial-building',
+      22000000,
+      'countered',
+      'Bank financing',
+      23200000,
+    ],
+    [
+      'joel.paredes@bahayhub.test',
+      'agao-townhouse-duplex',
+      6100000,
+      'declined',
+      'Cash, closing within 60 days',
+      null,
+    ],
   ];
   for (const [email, slug, amount, status, terms, counter] of offers) {
     await query(
@@ -743,16 +1149,40 @@ export async function runSeed(
     );
   }
 
-  for (const [ref, date, type, client, title, location, amount, status, agentEmail, rent, months] of PAYMENTS) {
+  for (const [
+    ref,
+    date,
+    type,
+    client,
+    title,
+    location,
+    amount,
+    status,
+    agentEmail,
+    rent,
+    months,
+  ] of PAYMENTS) {
     await query(
       `INSERT INTO "payment_records"
          ("reference", "record_date", "deal_type", "client_name", "property_title", "location", "agent_id",
           "amount", "monthly_rent", "lease_months", "commission", "status", "is_demo", "recorded_by")
        SELECT $1, $2::date, $3::deal_type, $4, $5, $6, ${userId('$9')}, $7::numeric, $10::numeric, $11::smallint,
-              round($7::numeric * 0.10, 2), $8::payment_record_status, true, ${userId("'admin@bahayhub.test'")}
+              round($7::numeric * 0.10, 2), $8::payment_record_status, true, ${userId("'ace.magbanua@bahayhub.test'")}
         WHERE ${userId('$9')} IS NOT NULL
        ON CONFLICT ("reference") DO NOTHING`,
-      [ref, date, type, client, title, location, amount, status, agentEmail, rent ?? null, months ?? null],
+      [
+        ref,
+        date,
+        type,
+        client,
+        title,
+        location,
+        amount,
+        status,
+        agentEmail,
+        rent ?? null,
+        months ?? null,
+      ],
     );
   }
 
@@ -766,20 +1196,144 @@ export async function runSeed(
     );
   }
 
-  // Conversations from the front-end demo (client-agent, client-admin, agent-admin)
-  const threads: Array<[string, string, string | null, string, Array<[string, string, number, boolean]>]> = [
-    ['client@bahayhub.test', 'agent@bahayhub.test', 'uptown-butuan-2br-condominium', 'Viewing request', [
-      ['client@bahayhub.test', 'Hi! Is the 2BR unit still available this weekend?', 1500, true],
-      ['agent@bahayhub.test', 'Hello! Yes, it is. Would Saturday work for a viewing?', 1480, true],
-      ['client@bahayhub.test', 'Saturday morning is great. What time?', 60, false],
-    ]],
-    ['client@bahayhub.test', 'admin@bahayhub.test', null, 'Support', [
-      ['admin@bahayhub.test', 'Welcome to BahayHub! Message us here if you need help.', 3000, true],
-    ]],
-    ['agent@bahayhub.test', 'admin@bahayhub.test', null, 'Listing review', [
-      ['agent@bahayhub.test', 'Could you review my new draft listing in Libertad?', 400, true],
-      ['admin@bahayhub.test', 'Sure, I will check it today.', 380, false],
-    ]],
+  // Conversations across demo accounts and all 3 team agents (2 unread for Daniel)
+  const threads: Array<
+    [
+      string,
+      string,
+      string | null,
+      string,
+      Array<[string, string, number, boolean]>,
+    ]
+  > = [
+    [
+      'client@bahayhub.test',
+      'daniel.bantillo@bahayhub.test',
+      'uptown-butuan-2br-condominium',
+      'Viewing request',
+      [
+        [
+          'client@bahayhub.test',
+          'Hi Daniel! Is the Uptown 2BR unit still available this weekend?',
+          1500,
+          true,
+        ],
+        [
+          'daniel.bantillo@bahayhub.test',
+          'Hello! Yes, it is. Would Saturday morning work for a viewing?',
+          1480,
+          true,
+        ],
+        [
+          'client@bahayhub.test',
+          'Saturday at 10 AM works great for me.',
+          45,
+          false,
+        ],
+      ],
+    ],
+    [
+      'carlo.mendoza@bahayhub.test',
+      'daniel.bantillo@bahayhub.test',
+      'libertad-corner-townhouse',
+      'Pag-IBIG inquiry',
+      [
+        [
+          'carlo.mendoza@bahayhub.test',
+          'Good day! Can we check the Libertad townhouse tomorrow afternoon?',
+          30,
+          false,
+        ],
+      ],
+    ],
+    [
+      'client@bahayhub.test',
+      'anthony.adlawon@bahayhub.test',
+      'modern-tropical-house-with-pool',
+      'Property inquiry',
+      [
+        [
+          'client@bahayhub.test',
+          'Hi Anthony! Are pool maintenance details included in the listing?',
+          90,
+          false,
+        ],
+      ],
+    ],
+    [
+      'joel.paredes@bahayhub.test',
+      'johnmark.lugsanay@bahayhub.test',
+      'ampayon-pre-selling-house-and-lot',
+      'Site visit',
+      [
+        [
+          'joel.paredes@bahayhub.test',
+          'Hi John Mark, confirming our Ampayon site visit this week.',
+          75,
+          false,
+        ],
+      ],
+    ],
+    [
+      'client@bahayhub.test',
+      'agent@bahayhub.test',
+      'uptown-butuan-2br-condominium',
+      'Viewing request',
+      [
+        [
+          'client@bahayhub.test',
+          'Hi! Is the 2BR unit still available this weekend?',
+          1500,
+          true,
+        ],
+        [
+          'agent@bahayhub.test',
+          'Hello! Yes, it is. Would Saturday work for a viewing?',
+          1480,
+          true,
+        ],
+        [
+          'client@bahayhub.test',
+          'Saturday morning is great. What time?',
+          60,
+          false,
+        ],
+      ],
+    ],
+    [
+      'client@bahayhub.test',
+      'ace.magbanua@bahayhub.test',
+      null,
+      'Support',
+      [
+        [
+          'ace.magbanua@bahayhub.test',
+          'Welcome to BahayHub! Message us here if you need help.',
+          3000,
+          true,
+        ],
+      ],
+    ],
+    [
+      'daniel.bantillo@bahayhub.test',
+      'ace.magbanua@bahayhub.test',
+      null,
+      'Listing verification',
+      [
+        [
+          'daniel.bantillo@bahayhub.test',
+          'Could you verify my updated Libertad listing details?',
+          400,
+          true,
+        ],
+        [
+          'ace.magbanua@bahayhub.test',
+          'Checked and confirmed, Daniel.',
+          380,
+          true,
+        ],
+      ],
+    ],
   ];
   for (const [a, b, slug, topic, messages] of threads) {
     await query(
@@ -811,5 +1365,7 @@ export async function runSeed(
      SELECT NULL, 'system', 'seed.loaded', 'Demo data loaded', NULL
       WHERE NOT EXISTS (SELECT 1 FROM "activity_logs" WHERE "action" = 'seed.loaded')`,
   );
-  log('activity: viewings, inquiries, reservations, offers, payment records, reviews, conversations');
+  log(
+    'activity: viewings, inquiries, reservations, offers, payment records, reviews, conversations',
+  );
 }
