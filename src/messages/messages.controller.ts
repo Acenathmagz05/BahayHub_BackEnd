@@ -9,10 +9,11 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { RequestUser } from '../common';
-import { CurrentUser } from '../common';
+import { CurrentUser, VerifiedAgentGuard } from '../common';
 import {
   ConversationResponseDto,
   MessageResponseDto,
@@ -48,6 +49,7 @@ export class MessagesController {
     return this.messagesService.unreadCount(me);
   }
 
+  @UseGuards(VerifiedAgentGuard)
   @Get('contacts')
   @ApiOperation({ summary: 'People I can message (different role, active)' })
   @ApiOkResponse({ type: [PersonDto] })
@@ -58,6 +60,7 @@ export class MessagesController {
     return this.messagesService.contacts(me, query);
   }
 
+  @UseGuards(VerifiedAgentGuard)
   @Post()
   @ApiOperation({
     summary: 'Open (or reuse) a conversation with a user, optionally about a listing, with a first message',
@@ -81,6 +84,7 @@ export class MessagesController {
     return this.messagesService.listMessages(me, id, query);
   }
 
+  @UseGuards(VerifiedAgentGuard)
   @Post(':id/messages')
   @ApiOperation({ summary: 'Send a message (1 to 500 characters)' })
   @ApiOkResponse({ type: MessageResponseDto })

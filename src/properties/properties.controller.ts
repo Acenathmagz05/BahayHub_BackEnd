@@ -34,6 +34,7 @@ import {
   Public,
   Role,
   Roles,
+  VerifiedAgentGuard,
 } from '../common';
 import { CreatePropertyDto } from './dto/create-property.dto';
 import { ModeratePropertyDto } from './dto/moderate-property.dto';
@@ -136,6 +137,7 @@ export class PropertiesController {
 
   @ApiBearerAuth()
   @Roles(Role.AGENT, Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Post()
   @ApiOperation({
     summary:
@@ -154,6 +156,7 @@ export class PropertiesController {
 
   @ApiBearerAuth()
   @Roles(Role.AGENT, Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Patch(':id')
   @ApiOperation({ summary: 'Update a listing (owner agent or admin)' })
   @ApiOkResponse({ type: PropertyResponseDto })
@@ -168,6 +171,7 @@ export class PropertiesController {
 
   @ApiBearerAuth()
   @Roles(Role.AGENT, Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Post(':id/submit')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Send a draft or revised listing to admin review' })
@@ -195,6 +199,7 @@ export class PropertiesController {
 
   @ApiBearerAuth()
   @Roles(Role.AGENT, Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Patch(':id/status')
   @ApiOperation({ summary: 'Update availability (owner agent or admin)' })
   @ApiOkResponse({ type: PropertyResponseDto })
@@ -211,6 +216,7 @@ export class PropertiesController {
 
   @ApiBearerAuth()
   @Roles(Role.AGENT, Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Put(':id/amenities')
   @ApiOperation({ summary: 'Replace amenities on a listing (owner agent or admin)' })
   @ApiOkResponse({ type: PropertyResponseDto })
@@ -224,6 +230,7 @@ export class PropertiesController {
 
   @ApiBearerAuth()
   @Roles(Role.AGENT, Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Soft-delete a listing (owner agent or admin)' })

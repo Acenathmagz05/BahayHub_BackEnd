@@ -133,6 +133,7 @@ describe('PropertiesService', () => {
             createQueryBuilder: createQueryBuilderMockFn,
             findOne: findOneMock,
             findOneBy: findOneByMock,
+            exists: jest.fn().mockResolvedValue(false),
             save: saveMock,
             softDelete: softDeleteMock,
             query: queryMock,
@@ -142,6 +143,7 @@ describe('PropertiesService', () => {
           provide: getRepositoryToken(PropertyType),
           useValue: {
             findOneBy: propertyTypeFindOneByMock,
+            existsBy: jest.fn().mockResolvedValue(true),
           },
         },
         {
@@ -154,6 +156,9 @@ describe('PropertiesService', () => {
           provide: getRepositoryToken(User),
           useValue: {
             findOne: userFindOneMock,
+            findOneBy: jest
+              .fn()
+              .mockResolvedValue({ id: 10, status: UserStatus.ACTIVE }),
           },
         },
         {
@@ -197,6 +202,11 @@ describe('PropertiesService', () => {
         id: 10,
         firstName: 'Maria',
         lastName: 'Santos',
+        name: 'Maria Santos',
+        initials: 'MS',
+        slug: 'maria-santos',
+        prcVerified: false,
+        photoUrl: null,
       });
       expect('phone' in result.data[0].agent).toBe(false);
       expect('canPayOnline' in result.data[0]).toBe(false);

@@ -158,9 +158,11 @@ export class VerificationService {
     return stored;
   }
 
-  async discardDocuments(stored: Array<{ publicId: string }>): Promise<void> {
+  async discardDocuments(
+    stored: Array<{ publicId: string; mimeType?: string }>,
+  ): Promise<void> {
     for (const item of stored) {
-      await this.cloudinary.deletePrivateDocument(item.publicId);
+      await this.cloudinary.deletePrivateDocument(item.publicId, item.mimeType);
     }
   }
 
@@ -176,7 +178,7 @@ export class VerificationService {
     userId: number,
     dto: AgentApplicationDto,
     documents: StoredDocument[],
-  ): Promise<string[]> {
+  ): Promise<Array<{ publicId: string; mimeType: string }>> {
     if (dto.expiryDate <= today()) {
       throw new BadRequestException({
         code: ErrorCode.VALIDATION_ERROR,
@@ -194,7 +196,10 @@ export class VerificationService {
       where: { userId },
       relations: { documents: true },
     });
-    const replaced = (credential?.documents ?? []).map((doc) => doc.filePublicId);
+    const replaced = (credential?.documents ?? []).map((doc) => ({
+      publicId: doc.filePublicId,
+      mimeType: doc.mimeType,
+    }));
 
     if (!credential) {
       credential = credentialRepo.create({ userId });
@@ -294,7 +299,7 @@ export class VerificationService {
     const items = this.validateAgentFiles(files);
     const stored = await this.uploadDocuments(items, `agents/${currentUser.id}`);
 
-    let replaced: string[];
+    let replaced: Array<{ publicId: string; mimeType: string }>;
     try {
       replaced = await this.dataSource.transaction((manager) =>
         this.saveAgentCredential(manager, currentUser.id, dto, stored),
@@ -303,7 +308,7 @@ export class VerificationService {
       await this.discardDocuments(stored);
       throw error;
     }
-    await this.discardDocuments(replaced.map((publicId) => ({ publicId })));
+    await this.discardDocuments(replaced);
 
     const user = await this.findUserOrFail(currentUser.id);
     await this.announceAgentApplication(user.id, this.fullName(user));
@@ -460,10 +465,12 @@ export class VerificationService {
     userId: number,
     dto: BuyerIdDto,
     photo: StoredDocument,
-  ): Promise<string | null> {
+  ): Promise<{ publicId: string; mimeType?: string } | null> {
     const repo = manager.getRepository(BuyerIdCheck);
     let check = await repo.findOneBy({ userId });
-    const replaced = check?.filePublicId ?? null;
+    const replaced = check?.filePublicId
+      ? { publicId: check.filePublicId, mimeType: check.mimeType ?? undefined }
+      : null;
     if (!check) {
       check = repo.create({ userId });
     }
@@ -503,7 +510,7 @@ export class VerificationService {
       [{ kind: 'id_photo', file, mime }],
       `buyers/${currentUser.id}`,
     );
-    let replaced: string | null;
+    let replaced: { publicId: string; mimeType?: string } | null;
     try {
       replaced = await this.dataSource.transaction((manager) =>
         this.saveBuyerCheck(manager, currentUser.id, dto, stored),
@@ -513,7 +520,7 @@ export class VerificationService {
       throw error;
     }
     if (replaced) {
-      await this.discardDocuments([{ publicId: replaced }]);
+      await this.discardDocuments([replaced]);
     }
     const user = await this.findUserOrFail(currentUser.id);
     await this.announceBuyerCheck(user.id, this.fullName(user));

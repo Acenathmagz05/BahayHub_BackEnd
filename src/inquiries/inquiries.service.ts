@@ -325,7 +325,8 @@ export class InquiriesService {
       inquiry.routingStatus = dto.routingStatus;
     }
 
-    const { property, client, assignedAgent, ...columns } = inquiry;
+    const { property, client, assignedAgent: _assignedAgent, ...columns } =
+      inquiry;
     await this.inquiriesRepository.save(columns as Inquiry);
 
     if (dto.assignedAgentId) {

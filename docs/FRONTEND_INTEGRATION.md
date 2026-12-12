@@ -94,14 +94,14 @@ the same names as the request body, for example `email`, `address.barangay`, `li
 | Broker modal / "Contact agent" | `POST /properties/:id/inquiries { message }` (10 to 2000 characters) | `components/BrokerModal.vue` |
 | `bahayhub_credentials` (agent PRC + documents) | sign-up: `POST /auth/register` multipart; later: `GET/PUT /verification/agent/me`; admin: `GET /verification/agents`, `GET/PATCH /verification/agents/:userId`, `PATCH /verification/agents/:userId/documents/:documentId` | `stores/credentials.ts`, `VerificationAgent.vue`, `VerificationAdmin.vue` |
 | `bahayhub_idchecks` (buyer ID) | sign-up multipart fields, or `GET/PUT /verification/buyer/me`; admin: `GET /verification/buyers`, `PATCH /verification/buyers/:userId` | `stores/idchecks.ts`, `BuyerIdStatus.vue`, `BuyerVerificationAdmin.vue` |
-| `bahayhub_messages` + BroadcastChannel | `GET /conversations`, `POST /conversations`, `GET /conversations/contacts`, `GET/POST /conversations/:id/messages`, `PATCH /conversations/:id/read`, `GET /conversations/unread-count`, live: `GET /events?token=` | `stores/messages.ts`, `MessagesPanel.vue`, `plugins/sync.client.ts` |
-| `bahayhub_notifications` | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `POST /notifications/read-all`, live: `GET /events` | `stores/notifications.ts`, `NotificationBell.vue` |
+| `bahayhub_messages` + BroadcastChannel | `GET /conversations`, `POST /conversations`, `GET /conversations/contacts`, `GET/POST /conversations/:id/messages`, `PATCH /conversations/:id/read`, `GET /conversations/unread-count`, live: `POST /events/ticket` then `GET /events?ticket=` | `stores/messages.ts`, `MessagesPanel.vue`, `plugins/sync.client.ts` |
+| `bahayhub_notifications` | `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `POST /notifications/read-all`, live: `POST /events/ticket` then `GET /events?ticket=` | `stores/notifications.ts`, `NotificationBell.vue` |
 | `bahayhub_payments` | `GET /payment-records`, `GET /payment-records/summary`, `POST /payment-records`, `PATCH /payment-records/:id` (admin) | `stores/payments.ts`, `PaymentsPanel.vue`, `CommissionPanel.vue`, `SalesAnalytics.vue` |
 | `bahayhub_reviews` | `GET /agents/:id/reviews`, `PUT /agents/:id/reviews`, `DELETE /reviews/:id`; ratings also on `GET /agents` | `stores/reviews.ts`, `pages/agents/[slug].vue` |
 | `bahayhub_profiles` | `PATCH /users/me { phone, title, about }`, `POST /users/me/photo` (multipart `file`), `DELETE /users/me/photo` | `stores/profiles.ts`, `ProfileEditor.vue` |
 | `composables/useAgents.ts` (built from local stores) | `GET /agents`, `GET /agents/:slug` | `pages/agents/index.vue`, `pages/agents/[slug].vue` |
 | New Developments array in the page | `GET /developments` (`meta.summary` for the 4 figures) | `pages/new-developments.vue` |
-| Agent workspace sample arrays (`requests`, `appointments`, `listings`, `offers`) | `GET /inquiries` + `PATCH /inquiries/:id/route`, `GET/PATCH /appointments`, `GET /properties/mine` + `POST/PATCH /properties` + `POST /properties/:id/submit`, `GET/PATCH /offers`, `GET/PATCH /reservations` | `pages/agent.vue` |
+| Agent workspace sample arrays (`requests`, `appointments`, `listings`, `offers`) | Overview: `GET /agents/me/overview` (single call); tabs: `GET /inquiries` + `PATCH /inquiries/:id/route`, `GET/PATCH /appointments`, `GET /properties/mine` + `POST/PATCH /properties` + `POST /properties/:id/submit`, `GET/PATCH /offers`, `GET/PATCH /reservations` | `pages/agent.vue` |
 | Admin workspace sample arrays (`requests`, agents, `moderationListings`, appointments, offers, activity) | `GET /inquiries?unassigned=true` + `PATCH /inquiries/:id/route`, `GET /users?role=agent`, `GET /properties/review-queue` + `PATCH /properties/:id/moderation`, `GET /appointments`, `GET /offers`, `GET /reservations`, `GET /admin/activity`, `GET /admin/stats`, `GET /admin/analytics`, `GET /verification/summary` | `pages/admin.vue` |
 
 ## 4. Listing shape: API → card
@@ -200,19 +200,61 @@ for (const key of ['govId', 'resume', 'nbi', 'photo', 'ptr', 'cpd', 'org'] as co
   The **Continue** button should stay disabled while `accountErrors` is not empty (item 23).
 - A pending agent can sign in; `user.status === 'pending'` → show the "License under review"
   banner and hide Listings / posting until `status` becomes `active`.
+- **Agent Workspace Overview (`GET /agents/me/overview`)**: single authenticated (`Role.AGENT`) call
+  that works for both `active` and `pending` agents and replaces the 7–9 parallel requests on the
+  Agent Overview tab. Returns `{ success: true, data }` with:
+  ```ts
+  {
+    agent: {
+      id: number, slug: string, firstName: string, lastName: string, name: string,
+      email: string, phone: string | null, status: 'active' | 'pending' | 'inactive' | 'suspended',
+      prcVerified: boolean, photoUrl: string | null, title: string | null, about: string | null,
+    },
+    verification: {
+      status: 'pending_review' | 'verified' | 'rejected',
+      prcLicenseNo: string, expiryDate: string, expired: boolean,
+      rejectionReason: string | null, documentsCount: number,
+    } | null,
+    needsAttention: {
+      openInquiries: number, unreadMessages: number, pendingAppointments: number,
+      pendingOffers: number, pendingDeals: number, licenseUnverified: boolean,
+    },
+    earnings: {
+      commissionEarned: number, commissionPending: number, paidSales: number,
+      dealsRecorded: number, weekly: Array<{ weekStart: string, amount: number, count: number }>,
+    },
+    metrics: {
+      activeListings: number, draftListings: number, awaitingReviewListings: number,
+      closedDeals: number, rating: number, reviewCount: number,
+    },
+    recentDeals: Array<{
+      id: number, reference: string, recordDate: string, dealType: 'sale' | 'rent',
+      clientName: string, propertyId: number | null, propertyTitle: string, location: string,
+      amount: number, commission: number, status: 'pending' | 'paid' | 'refunded',
+      isDemo: boolean, createdAt: string,
+    }>,
+    recentActivity: Array<{
+      id: number, type: string, title: string, body: string,
+      link: string | null, readAt: string | null, createdAt: string,
+    }>,
+  }
+  ```
 
 ## 7. Live notifications and messages
 
+`EventSource` cannot send an `Authorization` header, and access tokens must never be placed in query strings. Connect in two steps: request a short-lived (30-second), single-use ticket from `POST /events/ticket` (using your normal `Authorization: Bearer` header via `api()`), then open `GET /events?ticket=<uuid>`. Each reconnect requests a fresh ticket.
+
 ```ts
 let source: EventSource | null = null
-export function connectEvents() {
+export async function connectEvents() {
   const base = useRuntimeConfig().public.apiBase
   source?.close()
-  source = new EventSource(`${base}/events?token=${encodeURIComponent(getAccessToken())}`)
+  const { data } = await api<{ ticket: string; expiresIn: number }>('/events/ticket', { method: 'POST' })
+  source = new EventSource(`${base}/events?ticket=${encodeURIComponent(data.ticket)}`)
   source.addEventListener('notification', e => notify.items.unshift(JSON.parse((e as MessageEvent).data)))
   source.addEventListener('message', e => messages.receive(JSON.parse((e as MessageEvent).data)))
   source.addEventListener('message.read', e => messages.markReadRemote(JSON.parse((e as MessageEvent).data)))
-  source.onerror = () => { source?.close(); setTimeout(connectEvents, 5000) }  // token refresh / wake-up
+  source.onerror = () => { source?.close(); setTimeout(() => void connectEvents(), 5000) }  // fresh ticket on reconnect
 }
 // Fallback while the stream is down: poll GET /notifications?since=<last createdAt> and
 // GET /conversations every 15 s.

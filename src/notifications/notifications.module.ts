@@ -1,5 +1,4 @@
 import { Global, Module } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Notification } from './entities/notification.entity';
 import { NotificationsController } from './notifications.controller';
@@ -8,7 +7,7 @@ import { RealtimeService } from './realtime.service';
 
 @Global()
 @Module({
-  imports: [TypeOrmModule.forFeature([Notification]), JwtModule.register({})],
+  imports: [TypeOrmModule.forFeature([Notification])],
   controllers: [NotificationsController],
   providers: [NotificationsService, RealtimeService],
   exports: [NotificationsService, RealtimeService],

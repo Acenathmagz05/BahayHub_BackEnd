@@ -45,29 +45,32 @@ describe('PropertyTypesService', () => {
 
   it('should return all property types ordered by id ASC', async () => {
     findMock.mockResolvedValue([
-      { id: 1, name: 'House and Lot' },
-      { id: 2, name: 'Condominium' },
+      { id: 1, name: 'House and Lot', key: 'house-and-lot' },
+      { id: 2, name: 'Condominium', key: 'condominium' },
     ]);
 
     const result = await service.findAll();
 
     expect(findMock).toHaveBeenCalledWith({
-      select: { id: true, name: true },
+      select: { id: true, name: true, key: true },
       order: { id: 'ASC' },
     });
     expect(result).toEqual([
-      { id: 1, name: 'House and Lot' },
-      { id: 2, name: 'Condominium' },
+      { id: 1, name: 'House and Lot', key: 'house-and-lot' },
+      { id: 2, name: 'Condominium', key: 'condominium' },
     ]);
   });
 
   it('should create a property type', async () => {
-    saveMock.mockResolvedValue({ id: 1, name: 'Townhouse' });
+    saveMock.mockResolvedValue({ id: 1, name: 'Townhouse', key: 'townhouse' });
 
     const result = await service.create({ name: 'Townhouse' });
 
-    expect(createMock).toHaveBeenCalledWith({ name: 'Townhouse' });
-    expect(result).toEqual({ id: 1, name: 'Townhouse' });
+    expect(createMock).toHaveBeenCalledWith({
+      name: 'Townhouse',
+      key: 'townhouse',
+    });
+    expect(result).toEqual({ id: 1, name: 'Townhouse', key: 'townhouse' });
   });
 
   it('should throw ConflictException on duplicate name during create', async () => {
@@ -79,13 +82,17 @@ describe('PropertyTypesService', () => {
   });
 
   it('should update a property type', async () => {
-    findOneByMock.mockResolvedValue({ id: 1, name: 'Townhouse' });
-    saveMock.mockResolvedValue({ id: 1, name: 'Apartment' });
+    findOneByMock.mockResolvedValue({
+      id: 1,
+      name: 'Townhouse',
+      key: 'townhouse',
+    });
+    saveMock.mockResolvedValue({ id: 1, name: 'Apartment', key: 'apartment' });
 
     const result = await service.update(1, { name: 'Apartment' });
 
     expect(findOneByMock).toHaveBeenCalledWith({ id: 1 });
-    expect(result).toEqual({ id: 1, name: 'Apartment' });
+    expect(result).toEqual({ id: 1, name: 'Apartment', key: 'apartment' });
   });
 
   it('should throw NotFoundException when updating missing property type', async () => {

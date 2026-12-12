@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -31,7 +32,7 @@ import {
   ApiUnsupportedMediaTypeResponse,
 } from '@nestjs/swagger';
 import type { RequestUser } from '../common';
-import { CurrentUser, Role, Roles } from '../common';
+import { CurrentUser, Role, Roles, VerifiedAgentGuard } from '../common';
 import { PropertyImageResponseDto } from './dto/property-image-response.dto';
 import { UpdatePropertyImageDto } from './dto/update-property-image.dto';
 import { UploadPropertyImageDto } from './dto/upload-property-image.dto';
@@ -42,6 +43,7 @@ import {
 
 @ApiTags('Property Images')
 @ApiBearerAuth()
+@UseGuards(VerifiedAgentGuard)
 @Controller('properties/:id/images')
 export class PropertyImagesController {
   constructor(private readonly propertyImagesService: PropertyImagesService) {}

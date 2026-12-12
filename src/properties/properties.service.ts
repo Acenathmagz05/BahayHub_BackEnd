@@ -42,7 +42,6 @@ import { UpdatePropertyDto } from './dto/update-property.dto';
 import { Address } from './entities/address.entity';
 import { Property } from './entities/property.entity';
 import {
-  ListingType,
   ModerationStatus,
   PropertySort,
   PropertyStatus,

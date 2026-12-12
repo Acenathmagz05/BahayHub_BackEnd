@@ -123,7 +123,7 @@ describe('AdminService', () => {
       users: {
         total: 9,
         byRole: { admin: 1, agent: 3, client: 5 },
-        byStatus: { active: 8, inactive: 0, suspended: 1 },
+        byStatus: { active: 8, pending: 0, inactive: 0, suspended: 1 },
       },
       properties: {
         total: 12,
@@ -139,7 +139,13 @@ describe('AdminService', () => {
       },
       reservations: {
         total: 4,
-        byStatus: { pending: 3, confirmed: 1, cancelled: 0, completed: 0 },
+        byStatus: {
+          pending: 3,
+          confirmed: 1,
+          declined: 0,
+          cancelled: 0,
+          expired: 0,
+        },
       },
     });
 
@@ -168,7 +174,7 @@ describe('AdminService', () => {
       users: {
         total: 0,
         byRole: { admin: 0, agent: 0, client: 0 },
-        byStatus: { active: 0, inactive: 0, suspended: 0 },
+        byStatus: { active: 0, pending: 0, inactive: 0, suspended: 0 },
       },
       properties: {
         total: 0,
@@ -184,7 +190,13 @@ describe('AdminService', () => {
       },
       reservations: {
         total: 0,
-        byStatus: { pending: 0, confirmed: 0, cancelled: 0, completed: 0 },
+        byStatus: {
+          pending: 0,
+          confirmed: 0,
+          declined: 0,
+          cancelled: 0,
+          expired: 0,
+        },
       },
     });
   });

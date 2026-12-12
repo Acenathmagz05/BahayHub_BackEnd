@@ -10,10 +10,11 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { PaginatedResult, RequestUser } from '../common';
-import { CurrentUser, Role, Roles } from '../common';
+import { CurrentUser, Role, Roles, VerifiedAgentGuard } from '../common';
 import { DealsService } from './deals.service';
 import {
   CreatePaymentRecordDto,
@@ -65,6 +66,7 @@ export class DealsController {
   }
 
   @Roles(Role.AGENT, Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Post()
   @ApiOperation({ summary: 'Record a deal (starts pending; commission computed by the server)' })
   @ApiOkResponse({ type: PaymentRecordResponseDto })
@@ -76,6 +78,7 @@ export class DealsController {
   }
 
   @Roles(Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Patch(':id')
   @ApiOperation({ summary: 'Admin: mark pending, paid or refunded; edit notes' })
   @ApiOkResponse({ type: PaymentRecordResponseDto })
@@ -88,6 +91,7 @@ export class DealsController {
   }
 
   @Roles(Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(

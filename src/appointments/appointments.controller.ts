@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -25,7 +26,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { PaginatedResult, RequestUser } from '../common';
-import { CurrentUser, Public, Role, Roles } from '../common';
+import { CurrentUser, Public, Role, Roles, VerifiedAgentGuard } from '../common';
 import { QuerySlotsDto } from './dto/query-slots.dto';
 import { AppointmentsService } from './appointments.service';
 import { AppointmentResponseDto } from './dto/appointment-response.dto';
@@ -40,6 +41,7 @@ export class AppointmentsController {
   constructor(private readonly appointmentsService: AppointmentsService) {}
 
   @Roles(Role.CLIENT)
+  @UseGuards(VerifiedAgentGuard)
   @Post('properties/:id/appointments')
   @ApiOperation({ summary: 'Book a property viewing appointment (client)' })
   @ApiCreatedResponse({ type: AppointmentResponseDto })
@@ -99,6 +101,7 @@ export class AppointmentsController {
     return this.appointmentsService.findOne(id, user);
   }
 
+  @UseGuards(VerifiedAgentGuard)
   @Patch('appointments/:id')
   @ApiOperation({
     summary:
@@ -121,6 +124,7 @@ export class AppointmentsController {
   }
 
   @Roles(Role.ADMIN)
+  @UseGuards(VerifiedAgentGuard)
   @Delete('appointments/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Delete an appointment (admin cleanup only)' })

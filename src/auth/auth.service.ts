@@ -158,10 +158,9 @@ export class AuthService {
       );
     }
 
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_COST);
-
     let savedUser: User;
     try {
+      const passwordHash = await bcrypt.hash(dto.password, BCRYPT_COST);
       savedUser = await this.dataSource.transaction(async (manager) => {
         const user = manager.create(User, {
           roleId: role.id,

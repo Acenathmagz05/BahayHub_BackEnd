@@ -471,7 +471,7 @@ describe('Reservations (e2e)', () => {
       decide(id1, agent1Token, { status: 'confirmed' }),
       decide(id2, adminToken, { status: 'confirmed' }),
     ]);
-    const statuses = [res1.status, res2.status].sort();
+    const statuses = [res1.status, res2.status].sort((a, b) => a - b);
     expect(statuses).toEqual([200, 409]);
 
     const rows = (await dataSource.query(
